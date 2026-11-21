@@ -1,0 +1,10 @@
+# Environnement Python et caches
+.venv/
+__pycache__/
+*.pyc
+
+# Sorties de compilation PyInstaller (régénérées par build.ps1)
+build/
+dist/
+*.spec
+build.log
