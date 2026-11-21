@@ -164,7 +164,7 @@ OVERLAYS = {
     "obs64.exe": "OBS (capture)",
     "sunshine.exe": "Sunshine (serveur de streaming)",
     "amdow.exe": "Surcouche AMD",
-    "steelseriescapturesvc.exe": "SteelSeries Moments (enregistrement vidéo en continu)",
+    "ssoverlay.exe": "Surcouche SteelSeries GG (clips Moments : gardée par WZBoost)",
     "nvidia share.exe": "NVIDIA ShadowPlay (enregistrement)",
     "nvidia overlay.exe": "Surcouche NVIDIA",
     "discord.exe": "Discord (surcouche en jeu si activée)",

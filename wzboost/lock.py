@@ -17,6 +17,22 @@ from dataclasses import dataclass
 # Processus de Call of Duty HQ (Warzone). Vérifié : cod.exe.
 TARGET_PROCESSES: frozenset[str] = frozenset({"cod.exe"})
 
+# Logiciels de clip / capture que WZBoost ne ferme, ne suspend et ne bride JAMAIS, quelles que soient
+# les listes de l'utilisateur (Game Booster, Priorité, fermeture GPU auto) : sinon les clips sautent.
+CAPTURE_APPS: frozenset[str] = frozenset({
+    # SteelSeries GG : Moments (clips), capture, surcouche, encodeur, Sonar, Engine
+    "steelseriesgg.exe", "steelseriesggclient.exe", "steelseriesggez.exe", "steelseriesengine.exe",
+    "steelseriesmoments.exe", "steelseriescapturesvc.exe", "ssoverlay.exe", "steelseriessonar.exe",
+    "steelseriesprism.exe", "steelseriescvgamesense.exe", "ffmpeg.exe", "pydxgicap_dxgigpupref.exe",
+    "gsdk-dxgidup-gpupref.exe", "dxgigpupref.exe",
+    # Autres outils de clip courants
+    "obs64.exe", "medal.exe", "nvidia share.exe", "nvcontainer.exe", "amdrsserv.exe", "radeonsoftware.exe",
+})
+
+
+def is_capture_app(name: str) -> bool:
+    return name.lower() in CAPTURE_APPS
+
 _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 _user32 = ctypes.WinDLL("user32", use_last_error=True)
 

@@ -93,7 +93,7 @@ def sample_gpu(seconds: float = 1.0) -> list[GpuProc]:
         if usage < 0.1 or pid not in table:
             continue
         name = table[pid]
-        prot = name in PROTECTED or name in lock.TARGET_PROCESSES or pid in (me, 0, 4)
+        prot = name in PROTECTED or name in lock.TARGET_PROCESSES or lock.is_capture_app(name) or pid in (me, 0, 4)
         out.append(GpuProc(pid, name, min(usage, 100.0), prot))
     out.sort(key=lambda p: p.gpu, reverse=True)
     return out
@@ -102,7 +102,8 @@ def sample_gpu(seconds: float = 1.0) -> list[GpuProc]:
 def close_process(pid: int) -> str:
     table = lock.process_table()
     name = table.get(pid, "")
-    if not name or name in PROTECTED or name in lock.TARGET_PROCESSES or pid == os.getpid():
+    if (not name or name in PROTECTED or name in lock.TARGET_PROCESSES or lock.is_capture_app(name)
+            or pid == os.getpid()):
         return f"{name or pid} : protégé, non fermé."
     try:
         p = psutil.Process(pid)

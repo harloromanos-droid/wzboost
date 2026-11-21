@@ -50,7 +50,7 @@ class PriorityManager:
             return
         changed = False
         for pid, name in table.items():
-            if name not in apps or pid in self.touched or name in lock.TARGET_PROCESSES:
+            if name not in apps or pid in self.touched or name in lock.TARGET_PROCESSES or lock.is_capture_app(name):
                 continue
             try:
                 p = psutil.Process(pid)

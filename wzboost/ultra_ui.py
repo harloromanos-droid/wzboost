@@ -494,6 +494,9 @@ class UltraPanel(QWidget):
         l3.addLayout(btns, 6, 0, 1, 2)
         l3.addWidget(QLabel("Priorité haute de Warzone : réglage « Warzone en priorité haute (IFEO) » (onglet C), "
                             "appliqué par Windows sans que WZBoost ouvre le jeu."), 7, 0, 1, 2)
+        l3.addWidget(QLabel("Logiciels de clip toujours protégés (jamais fermés, suspendus ni bridés), quelles que "
+                            "soient les listes : SteelSeries GG / Moments, OBS, Medal, ShadowPlay, AMD ReLive."),
+                     8, 0, 1, 2)
         lay.addWidget(g3)
         lay.addStretch(1)
         scroll.setWidget(inner)

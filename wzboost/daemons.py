@@ -135,7 +135,7 @@ DEFAULT_BLACKLIST = [
     "icue.exe", "armourycrate.exe", "lghub.exe", "razer synapse 3.exe", "rzsynapse.exe", "nzxt cam.exe",
     "onedrive.exe", "ms-teams.exe", "teams.exe", "spotify.exe",
     "adobeupdateservice.exe", "adobearm.exe", "creative cloud.exe", "acrotray.exe",
-    "googleupdate.exe", "microsoftedgeupdate.exe", "steelseriescapturesvc.exe",
+    "googleupdate.exe", "microsoftedgeupdate.exe",
     "lively.exe", "wallpaper32.exe", "wallpaper64.exe", "overwolf.exe", "medal.exe",
 ]
 DEFAULT_WHITELIST = [
@@ -223,8 +223,9 @@ class GameBooster:
             backup.delete("booster_state")
 
     def _allowed(self, pid: int, name: str) -> bool:
-        return (name not in SYSTEM_SAFE and name not in lock.TARGET_PROCESSES and name not in self.whitelist
-                and pid not in (0, 4, os.getpid()))
+        # Les logiciels de clip (SteelSeries Moments…) passent avant les listes : jamais fermés ni bridés.
+        return (name not in SYSTEM_SAFE and name not in lock.TARGET_PROCESSES and not lock.is_capture_app(name)
+                and name not in self.whitelist and pid not in (0, 4, os.getpid()))
 
     def boost_now(self, table: dict[int, str] | None = None) -> list[str]:
         """Applique la liste noire maintenant. Retourne un compte rendu."""

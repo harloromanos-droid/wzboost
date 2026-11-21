@@ -92,8 +92,11 @@ signé : Windows SmartScreen peut afficher un avertissement au premier lancement
 ## Guide rapide : le moins d'input lag possible
 1. **Input lag** → installer PresentMon, tester la souris (≈ 1000 Hz), puis en partie
    `Ctrl + Maj + F10` pour une mesure de référence.
-2. Fermer les surcouches et enregistreurs inutiles (enregistrement vidéo en continu,
-   surcouches GPU, widgets Xbox Game Bar, fonds d'écran animés).
+2. Fermer les surcouches inutiles (surcouches GPU, widgets Xbox Game Bar, fonds d'écran
+   animés). Les logiciels de clip (SteelSeries GG / Moments, OBS, Medal, ShadowPlay,
+   AMD ReLive) sont **toujours protégés** : WZBoost ne les ferme, ne les suspend et ne les
+   bride jamais (liste `CAPTURE_APPS` dans `wzboost/lock.py`). Garder le clip a un léger
+   coût GPU (encodage vidéo), c'est un choix.
 3. **Ultra-Low Latency** → **Extrême (Max Perf)** sans les réglages Danger. Option : ligne
    « Désactiver VBS et HVCI » si tu acceptes la baisse de sécurité.
 4. Désactiver au démarrage ce qui ne sert pas (sous-onglet Démarrage), puis **redémarrer**.
