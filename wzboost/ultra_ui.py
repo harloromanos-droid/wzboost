@@ -15,9 +15,12 @@ from . import catalog as C
 from . import daemons, pcie, startup, syscore
 from .store import settings
 
-RISK_COLORS = {C.SAFE: "#22c55e", C.ADV: "#3b82f6", C.EXPERT: "#f59e0b", C.DANGER: "#ef4444"}
-STATE_TEXT = {"on": ("Actif", "#4ade80"), "off": ("Inactif", "#9aa0a6"), "partial": ("Partiel", "#facc15"),
-              "na": ("Non applicable", "#6b7280"), "?": ("…", "#6b7280")}
+# Badges (fond, texte) et couleurs d'état du thème Luna, lisibles sur fond blanc.
+RISK_COLORS = {C.SAFE: ("#c9f0c0", "#1d5c12"), C.ADV: ("#c7dcff", "#0b3a8f"),
+               C.EXPERT: ("#ffe1a8", "#7a4700"), C.DANGER: ("#ffc4b8", "#8a1b0b")}
+REBOOT_BADGE = ("#e6dcff", "#4a2a8f")
+STATE_TEXT = {"on": ("● Actif", "#1d7a12"), "off": ("○ Inactif", "#666666"), "partial": ("◐ Partiel", "#9a6200"),
+              "na": ("— Non applicable", "#8a8a8a"), "?": ("…", "#8a8a8a")}
 
 CHECKLIST = {
     "BIOS": ["XMP / EXPO activé (RAM à sa vitesse nominale)", "Above 4G Decoding + Resizable BAR activés",
@@ -32,9 +35,10 @@ CHECKLIST = {
 }
 
 
-def _badge(text: str, color: str) -> QLabel:
+def _badge(text: str, colors: tuple[str, str]) -> QLabel:
+    bg, fg = colors
     b = QLabel(text)
-    b.setStyleSheet(f"background:{color};color:#0b0d10;border-radius:6px;padding:1px 6px;font-weight:bold;")
+    b.setStyleSheet(f"background:{bg};color:{fg};border-radius:3px;padding:1px 7px;font-weight:bold;")
     return b
 
 
@@ -52,9 +56,9 @@ class TweakRow(QFrame):
         head.addWidget(title, 1)
         head.addWidget(_badge(t.risk, RISK_COLORS[t.risk]))
         if t.reboot:
-            head.addWidget(_badge("↻ redémarrage", "#a78bfa"))
+            head.addWidget(_badge("↻ redémarrage", REBOOT_BADGE))
         if t.irreversible:
-            head.addWidget(_badge("irréversible", "#f87171"))
+            head.addWidget(_badge("irréversible", RISK_COLORS[C.DANGER]))
         lay.addLayout(head, 0, 0, 1, 3)
         desc = QLabel(t.description)
         desc.setWordWrap(True)
@@ -125,18 +129,18 @@ class UltraPanel(QWidget):
         self.loading = QLabel("Lecture de l'état réel du système (registre, services, tâches, alimentation)…")
         self.sub.addTab(self.loading, "Chargement")
         self.sub.addTab(self._build_daemons_page(), "Daemons (Mode Jeu Actif)")
-        self.sub.addTab(self._build_checklist_page(), "Checklist BIOS & jeu")
+        self.sub.addTab(self._build_checklist_page(), "Checklist BIOS && jeu")
         self.privileges = syscore.enable_privileges()
         main._run(self._load, self._loaded, lambda e: self.loading.setText(f"Erreur de lecture : {e}"))
 
     # ----- En-tête -----
     def _build_header(self) -> QWidget:
-        box = QGroupBox("Ultra-Low Input Lag & Kernel Latency")
+        box = QGroupBox("Ultra-Low Input Lag && Kernel Latency")
         lay = QVBoxLayout(box)
         info = QHBoxLayout()
         self.admin_label = QLabel("Administrateur : " + ("oui" if syscore.is_admin() else "NON — relance WZBoost"))
         info.addWidget(self.admin_label)
-        self.reboot_label = _badge("↻ Redémarrage requis pour certains réglages", "#a78bfa")
+        self.reboot_label = _badge("↻ Redémarrage requis pour certains réglages", REBOOT_BADGE)
         self.reboot_label.setVisible(False)
         info.addWidget(self.reboot_label)
         info.addStretch(1)
@@ -245,7 +249,7 @@ class UltraPanel(QWidget):
             row = QFrame()
             row.setObjectName("tweakrow")
             rl = QHBoxLayout(row)
-            txt = QLabel(f"<b>{e.name}</b><br><span style='color:#9aa0a6'>{e.source} — {e.command[:110]}</span>")
+            txt = QLabel(f"<b>{e.name}</b><br><span style='color:#666666'>{e.source} — {e.command[:110]}</span>")
             txt.setWordWrap(True)
             st = QLabel()
             btn = QPushButton()
@@ -266,7 +270,7 @@ class UltraPanel(QWidget):
             on = e.enabled()
             t = startup.entry_tweak(e)
             st.setText("Activé" if on else "Désactivé")
-            st.setStyleSheet(f"color:{'#4ade80' if on else '#9aa0a6'};")
+            st.setStyleSheet(f"color:{'#1d7a12' if on else '#666666'};")
             btn.setText("Réactiver" if (not on and C.is_backed_up(t)) else ("Désactiver" if on else "—"))
             btn.setEnabled(on or C.is_backed_up(t))
 

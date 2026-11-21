@@ -12,6 +12,9 @@ PyInstaller. Chaque module commence par une docstring qui explique son rôle et 
   passent par `Task` (QThreadPool) pour ne jamais figer l'interface.
 - `wzboost/ultra_ui.py` : onglet Ultra-Low Latency (lignes de réglages, profils, daemons,
   PCIe, démarrage, checklist).
+- `wzboost/theme.py` : thème « Luna » inspiré de Windows XP, purement visuel : feuille de style
+  Qt, icônes SVG originales, barre de titre bleue (fenêtre sans cadre Windows, déplacement et
+  redimensionnement par le système), panneau de navigation bleu à gauche.
 
 ## Détection et verrou
 - `wzboost/lock.py` : liste figée `TARGET_PROCESSES = {"cod.exe"}`, liste des processus par

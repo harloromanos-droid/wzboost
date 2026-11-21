@@ -10,6 +10,7 @@ tous **réversibles**.
 > d'un anti-triche : utilise-le à tes risques, en connaissance de cause.
 
 Projet indépendant, sans lien avec Activision, Microsoft, AMD, NVIDIA ou Intel.
+Interface au style « Luna » inspiré de Windows XP (icônes et visuels originaux).
 
 ---
 

@@ -2,25 +2,46 @@
 from __future__ import annotations
 
 import colorsys
+import ctypes
+import os
 import time
 
-from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, QTimer, Signal
+from PySide6.QtCore import QObject, QRunnable, QSize, Qt, QThreadPool, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QImage, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView, QButtonGroup, QCheckBox, QComboBox, QFrame, QGridLayout, QGroupBox, QHBoxLayout,
-    QHeaderView, QLabel, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QRadioButton,
-    QScrollArea, QSlider, QSpinBox, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget,
+    QHeaderView, QLabel, QLineEdit, QMainWindow, QMenuBar, QMessageBox, QPlainTextEdit, QPushButton,
+    QRadioButton, QScrollArea, QSizeGrip, QSlider, QSpinBox, QTableWidget, QTableWidgetItem, QTabWidget,
+    QToolButton, QVBoxLayout, QWidget,
 )
 
-from . import (amd_color, audio, diagnostics, display, gpuprocs, latency, lock, network, priority, profiles,
-               winopt)
-
-STATUS_STYLE = {latency.OK: ("✔", "#4ade80"), latency.WARN: ("!", "#facc15"),
-                latency.BAD: ("✖", "#f87171"), latency.INFO: ("i", "#93c5fd")}
+from . import (__version__, amd_color, audio, diagnostics, display, gpuprocs, latency, lock, network, priority,
+               profiles, theme, winopt)
 from .hotkey import MOD_CONTROL, MOD_SHIFT, VK_F9, VK_F10, GlobalHotkey
-from .store import settings
+from .store import APP_DIR, settings
+
+# Couleurs des états (✔ ! ✖ i), lisibles sur fond blanc.
+STATUS_STYLE = {latency.OK: ("✔", "#1d7a12"), latency.WARN: ("!", "#9a6200"),
+                latency.BAD: ("✖", "#c9361a"), latency.INFO: ("i", "#2a62c9")}
 
 HOTKEY_TEXT = "Ctrl + Maj + F9"
+
+# Nom de l'onglet -> (titre affiché, sous-titre de l'en-tête, icône du thème).
+MODULES = {
+    "Profils": ("Profils", "Préconfigurations qui règlent tout d'un coup.", "profils"),
+    "Écran": ("Écran et vibrance", "Filtre couleur et saturation, appliqués seulement avec Warzone au premier plan. "
+                                   "Le jeu n'est jamais modifié.", "ecran"),
+    "Audio": ("Audio", "Égaliseur via Equalizer APO, actif seulement quand Warzone tourne.", "audio"),
+    "Input lag": ("Input lag", "Analyse du PC et du jeu, test de la souris et mesure en jeu avec PresentMon.",
+                  "latency"),
+    "Ultra-Low Latency": ("Ultra-Low Latency", "Réglages système avancés, sauvegardés avant modification et "
+                                               "réversibles.", "ultra"),
+    "Carte graphique": ("Carte graphique", "Programmes qui utilisent la carte graphique.", "gpu"),
+    "PC": ("PC et performances", "Note du PC et réglages Windows annulables.", "pc"),
+    "Priorité": ("Priorité au jeu", "Applis bridées pendant les parties, remises comme avant ensuite.", "priorite"),
+    "Freezes": ("Freezes", "Cause probable des freezes (Ctrl + Maj + F9 en jeu).", "freezes"),
+    "Réseau": ("Réseau", "Ping, jitter et perte de paquets vers la box et Internet.", "reseau"),
+}
 
 
 # ---------- Tâches en arrière-plan ----------
@@ -49,10 +70,7 @@ class _Bridge(QObject):
 
 def _title(text: str) -> QLabel:
     lbl = QLabel(text)
-    f = lbl.font()
-    f.setPointSize(f.pointSize() + 3)
-    f.setBold(True)
-    lbl.setFont(f)
+    lbl.setObjectName("sectionTitle")  # style Luna : Trebuchet gras bleu (voir theme.py)
     return lbl
 
 
@@ -89,10 +107,23 @@ class MainWindow(QMainWindow):
         self.prio_apps: dict[str, bool] = dict(settings.get("prio_apps", priority.DEFAULT_APPS))
         self.prio_mode: str = settings.get("prio_mode", priority.MODE_LOW)
 
-        central = QWidget()
+        # Fenêtre sans cadre Windows : barre de titre, cadre et coins arrondis dessinés par le thème Luna.
+        self.setWindowFlags(Qt.Window | Qt.FramelessWindowHint)
+        self.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.setWindowIcon(theme.icon("app"))
+        self.resize(1100, 760)
+        self._history: list[int] = []
+        self._history_pos = -1
+
+        central = theme.XPFrame(self)
         root = QVBoxLayout(central)
-        root.addWidget(self._build_header())
+        root.setContentsMargins(3, 0, 3, 3)
+        root.setSpacing(0)
+        self.title_bar = theme.XPTitleBar(self, "WZBoost — Optimisation Warzone")
+        root.addWidget(self.title_bar)
+        self._build_header()  # widgets de statut, placés ensuite dans le panneau et la barre d'état
         self.tabs = QTabWidget()
+        self.tabs.setObjectName("mainTabs")
         self.tabs.addTab(self._build_display_tab(), "Écran")
         self.tabs.addTab(self._build_audio_tab(), "Audio")
         self.tabs.addTab(self._build_latency_tab(), "Input lag")
@@ -106,8 +137,27 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self._build_network_tab(), "Réseau")
         self.tabs.insertTab(0, self._build_profiles_tab(), "Profils")
         self.tabs.setCurrentIndex(0)
-        root.addWidget(self.tabs, 1)
+        self.tabs.tabBar().hide()  # navigation par le panneau bleu de gauche
+        root.addWidget(self._build_menu())
+        root.addWidget(self._build_toolbar())
+        body = QHBoxLayout()
+        body.setContentsMargins(0, 0, 0, 0)
+        body.setSpacing(0)
+        body.addWidget(self._build_task_pane())
+        content = QWidget()
+        content.setObjectName("content")
+        content.setAttribute(Qt.WA_StyledBackground, True)
+        cl = QVBoxLayout(content)
+        cl.setContentsMargins(16, 12, 16, 8)
+        cl.setSpacing(10)
+        cl.addWidget(self._build_page_header())
+        cl.addWidget(self.tabs, 1)
+        body.addWidget(content, 1)
+        root.addLayout(body, 1)
+        root.addWidget(self._build_status_bar())
         self.setCentralWidget(central)
+        self.tabs.currentChanged.connect(self._page_changed)
+        self._page_changed(0)
 
         self._bridge = _Bridge()
         self._bridge.hotkey.connect(self._freeze_snapshot)
@@ -126,22 +176,198 @@ class MainWindow(QMainWindow):
         self._refresh_tweaks()
         self._tick()
 
-    # ----- En-tête -----
-    def _build_header(self) -> QWidget:
-        box = QFrame()
-        box.setObjectName("header")
-        lay = QHBoxLayout(box)
+    # ----- Habillage Luna : statut, menu, barre d'outils, panneau, en-tête, barre d'état -----
+    def _build_header(self) -> None:
+        """Crée les libellés de statut mis à jour par _tick() (affichés dans le panneau gauche)."""
         self.game_label = QLabel()
         self.game_label.setObjectName("gamelabel")
+        self.game_label.setWordWrap(True)
         self.effects_label = QLabel()
-        lay.addWidget(self.game_label)
+        self.effects_label.setWordWrap(True)
+
+    def _go(self, index: int) -> None:
+        self.tabs.setCurrentIndex(index)
+
+    def _go_name(self, name: str) -> None:
+        for i in range(self.tabs.count()):
+            if self.tabs.tabText(i) == name:
+                self.tabs.setCurrentIndex(i)
+                return
+
+    def _build_menu(self) -> QMenuBar:
+        bar = QMenuBar()
+        m = bar.addMenu("&Fichier")
+        m.addAction("Quitter", self.close)
+        m = bar.addMenu("&Affichage")
+        for i in range(self.tabs.count()):
+            m.addAction(theme.icon(MODULES[self.tabs.tabText(i)][2]), MODULES[self.tabs.tabText(i)][0],
+                        lambda i=i: self._go(i))
+        m = bar.addMenu("&Profils")
+        for p in profiles.PROFILES:
+            m.addAction(p.name, lambda p=p: (self._go_name("Profils"), self._apply_profile(p)))
+        m = bar.addMenu("&Outils")
+        m.addAction(theme.icon("log"), "Ouvrir le journal", self._open_log)
+        m.addAction(theme.icon("folder"), "Ouvrir le dossier de WZBoost", lambda: os.startfile(str(APP_DIR)))
+        m.addSeparator()
+        m.addAction(theme.icon("restore"), "Tout remettre d'origine", self._restore_everything)
+        m = bar.addMenu("&?")
+        m.addAction("À propos de WZBoost", self._about)
+        return bar
+
+    def _build_toolbar(self) -> QWidget:
+        tb = QWidget()
+        tb.setObjectName("xpToolbar")
+        tb.setAttribute(Qt.WA_StyledBackground, True)
+        lay = QHBoxLayout(tb)
+        lay.setContentsMargins(6, 3, 8, 3)
+        lay.setSpacing(2)
+
+        def tool(text, icon_name, slot, show_text=True):
+            b = QToolButton()
+            b.setIcon(theme.icon(icon_name))
+            b.setIconSize(QSize(22, 22))
+            b.setText(text)
+            b.setToolTip(text)
+            b.setToolButtonStyle(Qt.ToolButtonTextBesideIcon if show_text else Qt.ToolButtonIconOnly)
+            b.clicked.connect(slot)
+            lay.addWidget(b)
+            return b
+
+        self.back_btn = tool("Précédent", "back", lambda: self._history_step(-1))
+        self.fwd_btn = tool("Suivant", "forward", lambda: self._history_step(1), show_text=False)
+        sep = QFrame()
+        sep.setFrameShape(QFrame.VLine)
+        sep.setStyleSheet("color: #c8c3ac;")
+        lay.addWidget(sep)
+        tool("Analyser", "analyze", lambda: (self._go_name("Input lag"), self._lat_analyze()))
+        tool("Mesurer en jeu", "measure", lambda: (self._go_name("Input lag"), self._lat_measure(delay=5)))
+        tool("Tout remettre d'origine", "restore", self._restore_everything)
         lay.addStretch(1)
-        lay.addWidget(self.effects_label)
-        restore = QPushButton("Tout remettre d'origine")
-        restore.setObjectName("danger")
-        restore.clicked.connect(self._restore_everything)
-        lay.addWidget(restore)
-        return box
+        self.profile_box = QLabel()
+        self.profile_box.setObjectName("profileBox")
+        lay.addWidget(self.profile_box)
+        return tb
+
+    def _build_task_pane(self) -> QWidget:
+        pane = QWidget()
+        pane.setObjectName("taskPane")
+        pane.setAttribute(Qt.WA_StyledBackground, True)
+        pane.setFixedWidth(220)
+        lay = QVBoxLayout(pane)
+        lay.setContentsMargins(12, 12, 12, 12)
+        lay.setSpacing(12)
+        box, body = theme.pane_group("Modules")
+        self.nav_group = QButtonGroup(self)
+        self.nav_group.setExclusive(True)
+        for i in range(self.tabs.count()):
+            label, _, icon_name = MODULES[self.tabs.tabText(i)]
+            b = theme.pane_link(label, icon_name, checkable=True)
+            b.clicked.connect(lambda _=False, i=i: self._go(i))
+            self.nav_group.addButton(b, i)
+            body.addWidget(b)
+        lay.addWidget(box)
+        box, body = theme.pane_group("Statut")
+        body.setSpacing(5)
+        body.addWidget(self.game_label)
+        body.addWidget(self.effects_label)
+        body.addWidget(QLabel("Administrateur : " + ("oui" if ctypes.windll.shell32.IsUserAnAdmin() else "non")))
+        lay.addWidget(box)
+        box, body = theme.pane_group("Actions rapides")
+        for text, ic, slot in (("Tout remettre d'origine", "restore", self._restore_everything),
+                               ("Ouvrir le journal", "log", self._open_log),
+                               ("Dossier de WZBoost", "folder", lambda: os.startfile(str(APP_DIR)))):
+            b = theme.pane_link(text, ic)
+            b.clicked.connect(slot)
+            body.addWidget(b)
+        lay.addWidget(box)
+        lay.addStretch(1)
+        return pane
+
+    def _build_page_header(self) -> QWidget:
+        head = QWidget()
+        head.setObjectName("pageHeader")
+        head.setAttribute(Qt.WA_StyledBackground, True)
+        lay = QHBoxLayout(head)
+        lay.setContentsMargins(0, 0, 0, 8)
+        lay.setSpacing(12)
+        self.page_icon = QLabel()
+        lay.addWidget(self.page_icon)
+        texts = QVBoxLayout()
+        texts.setSpacing(2)
+        self.page_title = QLabel()
+        self.page_title.setObjectName("pageTitle")
+        self.page_sub = QLabel()
+        self.page_sub.setObjectName("pageSub")
+        self.page_sub.setWordWrap(True)
+        texts.addWidget(self.page_title)
+        texts.addWidget(self.page_sub)
+        lay.addLayout(texts, 1)
+        return head
+
+    def _build_status_bar(self) -> QWidget:
+        sb = QWidget()
+        sb.setObjectName("statusBar")
+        sb.setAttribute(Qt.WA_StyledBackground, True)
+        lay = QHBoxLayout(sb)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(0)
+        self.sb_game, self.sb_effects, self.sb_reboot = QLabel(), QLabel(), QLabel()
+        lay.addWidget(self.sb_game)
+        lay.addWidget(self.sb_effects)
+        lay.addWidget(self.sb_reboot, 1)
+        lay.addWidget(QLabel(f"WZBoost {__version__}"))
+        grip = QSizeGrip(sb)
+        lay.addWidget(grip, 0, Qt.AlignBottom | Qt.AlignRight)
+        return sb
+
+    def _page_changed(self, index: int) -> None:
+        label, sub, icon_name = MODULES.get(self.tabs.tabText(index), (self.tabs.tabText(index), "", "app"))
+        self.page_title.setText(label)
+        self.page_sub.setText(sub)
+        self.page_icon.setPixmap(theme.pixmap(icon_name, 40))
+        btn = self.nav_group.button(index)
+        if btn:
+            btn.setChecked(True)
+        if not self._navigating_history:
+            del self._history[self._history_pos + 1:]
+            self._history.append(index)
+            self._history_pos = len(self._history) - 1
+        self.back_btn.setEnabled(self._history_pos > 0)
+        self.fwd_btn.setEnabled(self._history_pos < len(self._history) - 1)
+
+    _navigating_history = False
+
+    def _history_step(self, step: int) -> None:
+        pos = self._history_pos + step
+        if 0 <= pos < len(self._history):
+            self._history_pos = pos
+            self._navigating_history = True
+            self.tabs.setCurrentIndex(self._history[pos])
+            self._navigating_history = False
+            self.back_btn.setEnabled(self._history_pos > 0)
+            self.fwd_btn.setEnabled(self._history_pos < len(self._history) - 1)
+
+    def _open_log(self) -> None:
+        log_file = APP_DIR / "wzboost.log"
+        if log_file.exists():
+            os.startfile(str(log_file))
+        else:
+            QMessageBox.information(self, "WZBoost", "Le journal est encore vide.")
+
+    def _about(self) -> None:
+        QMessageBox.about(self, "À propos de WZBoost",
+                          f"<b>WZBoost {__version__}</b><br>Optimiseur Windows pour Warzone.<br>"
+                          "Ne lit, ne modifie et n'injecte rien dans le jeu.<br><br>"
+                          "<a href='https://github.com/harloromanos-droid/wzboost'>"
+                          "github.com/harloromanos-droid/wzboost</a>")
+
+    def _update_chrome(self, st) -> None:
+        """Barre d'état et profil affiché, mis à jour chaque seconde."""
+        self.sb_game.setText("Warzone : " + ("au premier plan" if st.foreground else "lancé" if st.running
+                                             else "non détecté"))
+        self.sb_effects.setText(self.effects_label.text())
+        self.sb_reboot.setText("Redémarrage requis : " + ("oui" if self.ultra.reboot_needed else "non"))
+        self.profile_box.setText("Profil : " + settings.get("profile", "aucun"))
 
     # ----- Écran -----
     def _build_display_tab(self) -> QWidget:
@@ -388,10 +614,7 @@ class MainWindow(QMainWindow):
         self.analyze_btn.clicked.connect(self._analyze)
         row.addWidget(self.analyze_btn)
         self.score_label = QLabel("—/100")
-        f = QFont(self.score_label.font())
-        f.setPointSize(26)
-        f.setBold(True)
-        self.score_label.setFont(f)
+        self.score_label.setObjectName("score")  # grande note, style dans theme.py
         row.addWidget(self.score_label)
         row.addStretch(1)
         lay.addLayout(row)
@@ -622,7 +845,7 @@ class MainWindow(QMainWindow):
         lay.addWidget(_note("Un profil règle tout d'un coup (Windows, écran, son, priorité, carte graphique). "
                             "Tu peux ensuite ajuster chaque onglet. Tout reste annulable avec « Tout remettre d'origine »."))
         for p in profiles.PROFILES:
-            box = QGroupBox(p.name)
+            box = QGroupBox(p.name.replace("&", "&&"))  # « & » seul = raccourci clavier souligné
             bl = QHBoxLayout(box)
             bl.addWidget(_note(p.description), 1)
             btn = QPushButton("Appliquer")
@@ -987,6 +1210,7 @@ class MainWindow(QMainWindow):
                                   ("égaliseur", bool(self._eq_written)),
                                   ("priorité", bool(self.prio.touched))) if on]
         self.effects_label.setText("Actifs : " + (", ".join(actifs) if actifs else "aucun"))
+        self._update_chrome(st)
 
     def _run(self, fn, on_done, on_error) -> None:
         task = Task(fn)
@@ -1048,26 +1272,5 @@ class MainWindow(QMainWindow):
         super().closeEvent(event)
 
 
-STYLE = """
-QWidget { background: #14161a; color: #e6e8eb; font-size: 10pt; }
-QFrame#header { background: #1d2026; border-radius: 8px; }
-QLabel#gamelabel[state="fg"] { color: #4ade80; font-weight: bold; }
-QLabel#gamelabel[state="bg"] { color: #facc15; font-weight: bold; }
-QLabel#gamelabel[state="off"] { color: #9aa0a6; }
-QLabel#note { color: #aab0b8; }
-QPushButton { background: #2a2f38; border: 1px solid #3a404b; border-radius: 6px; padding: 6px 12px; }
-QPushButton:hover { background: #343a45; }
-QPushButton:disabled { color: #666; }
-QPushButton#danger { background: #4a1f24; border-color: #7a2e36; }
-QTabWidget::pane { border: 1px solid #2a2f38; border-radius: 6px; }
-QTabBar::tab { background: #1d2026; padding: 8px 16px; border-top-left-radius: 6px; border-top-right-radius: 6px; }
-QTabBar::tab:selected { background: #2a2f38; color: #fff; }
-QGroupBox { border: 1px solid #2a2f38; border-radius: 6px; margin-top: 12px; padding-top: 8px; font-weight: bold; }
-QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 4px; }
-QFrame#tweakrow { background: #1a1d22; border: 1px solid #2a2f38; border-radius: 6px; }
-QPlainTextEdit, QTableWidget, QLineEdit, QComboBox { background: #1d2026; border: 1px solid #2a2f38; border-radius: 6px; }
-QSlider::groove:horizontal { height: 6px; background: #2a2f38; border-radius: 3px; }
-QSlider::handle:horizontal { background: #60a5fa; width: 14px; margin: -5px 0; border-radius: 7px; }
-QSlider::groove:vertical { width: 6px; background: #2a2f38; border-radius: 3px; }
-QSlider::handle:vertical { background: #60a5fa; height: 14px; margin: 0 -5px; border-radius: 7px; }
-"""
+# Feuille de style de l'application : thème Luna (Windows XP), défini dans theme.py.
+STYLE = theme.stylesheet()

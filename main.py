@@ -37,8 +37,13 @@ def main() -> int:
         QMessageBox.information(None, "WZBoost", "WZBoost est déjà ouvert.")
         return 0
 
+    from PySide6.QtGui import QFont
+
     from wzboost.ui import STYLE, MainWindow
 
+    # Thème Luna : style Fusion (rendu identique partout) + police Tahoma 8 pt de Windows XP.
+    app.setStyle("Fusion")
+    app.setFont(QFont("Tahoma", 8))
     app.setStyleSheet(STYLE)
     win = MainWindow()
     win.show()
