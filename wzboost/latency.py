@@ -1,7 +1,7 @@
 """Analyse de l'input lag : réglages du PC, réglages du jeu (lecture seule),
 fréquence d'interrogation de la souris et mesure réelle en jeu via PresentMon (Intel).
 
-Rien ici ne modifie le jeu. Les fichiers de réglages de Vodka RDNA et de Warzone sont seulement LUS.
+Rien ici ne modifie le jeu. Les fichiers de réglages des jeux sont seulement LUS.
 PresentMon lit les événements système de Windows (ETW) : il n'injecte rien dans le jeu.
 """
 from __future__ import annotations
@@ -16,15 +16,18 @@ import subprocess
 import sys
 import tempfile
 import time
+import tomllib
 import urllib.request
 from collections import Counter
 from ctypes import wintypes
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import psutil
+
 from . import diagnostics, lock, winopt
-from .games import VODKA, WARZONE, Game, by_process
-from .store import APP_DIR
+from .games import LMB, NAMES_OR, VODKA, WARZONE, Game, by_process
+from .store import APP_DIR, settings
 
 OK, WARN, BAD, INFO = "ok", "warn", "bad", "info"
 
@@ -232,16 +235,96 @@ def vodka_checks(vendor: str, refresh: int) -> list[Check]:
     return checks
 
 
+# ---------- Réglages de LARP More Better (lecture seule) ----------
+
+# Valeurs par défaut de la 0.9.1 : lmb.toml ne contient que les réglages changés.
+LMB_DEFAULTS = {"upscaler": "dlss", "upscaler_mode": "quality", "fg_backend": "auto", "fg_multiplier": "off",
+                "latency_mode": "reflex", "frame_rate": 0, "vsync": False, "no_tearing": False}
+
+
+def lmb_dir() -> Path | None:
+    """Dossier du jeu, trouvé grâce au lanceur ouvert puis retenu pour les fois suivantes.
+    Seul le lanceur est interrogé : le processus du jeu n'est jamais ouvert."""
+    for pid, name in lock.process_table().items():
+        if name == "larp-launcher.exe":
+            try:
+                folder = Path(psutil.Process(pid).exe()).parent
+            except (psutil.Error, OSError):
+                continue
+            if (folder / "lmb.toml").is_file():
+                if settings.get("lmb_dir") != str(folder):
+                    settings.set("lmb_dir", str(folder))
+                return folder
+    saved = settings.get("lmb_dir")
+    return Path(saved) if saved and (Path(saved) / "lmb.toml").is_file() else None
+
+
+def read_lmb_settings(path: Path) -> dict:
+    """Réglages à plat, complétés par les valeurs par défaut."""
+    values = dict(LMB_DEFAULTS)
+    with path.open("rb") as f:  # lecture seule
+        doc = tomllib.load(f)
+    for section in ("meta", "graphics", "display"):
+        values.update(doc.get(section) or {})
+    return values
+
+
+def lmb_checks(vendor: str, refresh: int) -> list[Check]:
+    folder = lmb_dir()
+    if folder is None:
+        return [Check("Réglages de LARP More Better", INFO, "Fichier lmb.toml introuvable.",
+                      "Ouvre le lanceur de LARP More Better, puis relance l'analyse.")]
+    path = folder / "lmb.toml"
+    try:
+        s = read_lmb_settings(path)
+    except (OSError, ValueError) as e:
+        return [Check("Réglages de LARP More Better", WARN, f"lmb.toml illisible : {e}")]
+    checks: list[Check] = []
+
+    fg = s["fg_multiplier"] != "off" and s["fg_backend"] != "off"
+    checks.append(Check("Génération d'images", WARN if fg else OK,
+                        f"Activée ({s['fg_multiplier']})" if fg else "Désactivée",
+                        "Image plus fluide, mais plus de latence. Si la réactivité compte plus, mets « Frame generation "
+                        "multiplier » sur « off » (menu F10)." if fg else ""))
+    mode = s["latency_mode"]
+    if vendor == "nvidia":
+        checks.append(Check("Mode de latence", BAD if mode == "off" else OK, mode,
+                            "Active Reflex dans le menu F10." if mode == "off" else ""))
+    elif mode != "off":
+        checks.append(Check("Mode de latence", INFO, f"{mode} (sans effet sur cette carte)",
+                            "Reflex demande une carte NVIDIA et le jeu ne propose pas d'Anti-Lag 2. Mettre « off » ne "
+                            "change rien à la latence, mais retire l'avertissement du lanceur."))
+    up = s["upscaler"]
+    wrong = vendor != "nvidia" and up == "dlss"
+    checks.append(Check("Upscaler", WARN if wrong else OK if up != "off" else INFO, f"{up} · {s['upscaler_mode']}",
+                        "DLSS ne marche que sur NVIDIA : choisis FSR ou XeSS." if wrong else
+                        "" if s["upscaler_mode"] in ("perf", "ultra-perf") else "Pour gagner des FPS : mode « perf »."))
+    cap = s["frame_rate"]
+    checks.append(Check("Limite de FPS", INFO, f"{cap or 'Illimitée'} (écran {refresh} Hz)",
+                        "Fenêtre en arrière-plan, le jeu descend à 30 FPS par défaut : c'est normal."))
+    checks.append(Check("V-Sync", BAD if s["vsync"] else OK, "Activée" if s["vsync"] else "Désactivée",
+                        "Désactive-la : elle ajoute de la latence." if s["vsync"] else ""))
+    if s["no_tearing"]:
+        checks.append(Check("Tearing", WARN, "Interdit", "Désactive « Disable tearing » pour réduire la latence."))
+    checks.append(Check("Préréglage", INFO, str(s.get("launcher_preset") or s.get("profile") or "?"),
+                        "Series S demande moins à la carte graphique que Series X."))
+    version = f" (version {s['last_version']})" if s.get("last_version") else ""
+    checks.append(Check("Fichier lu", INFO, f"{path}{version}", "Lecture seule : l'application ne modifie jamais ce fichier."))
+    return checks
+
+
+_GAME_CHECKS = {VODKA: vodka_checks, LMB: lmb_checks, WARZONE: warzone_checks}
+
+
 def game_checks(vendor: str, refresh: int) -> list[Check]:
-    """Réglages du jeu lancé ; sans jeu lancé, ceux de Vodka RDNA (ou de Warzone si Vodka n'est pas installé)."""
+    """Réglages du jeu lancé ; sans jeu lancé, ceux du premier jeu installé trouvé."""
     game = lock.game_state().game
     if game is None:
-        game = VODKA if VODKA_DIR.is_dir() else WARZONE
-        note = "Aucun jeu lancé. Pour analyser l'autre jeu, lance-le puis recommence."
+        game = LMB if lmb_dir() else VODKA if VODKA_DIR.is_dir() else WARZONE
+        note = "Aucun jeu lancé. Pour analyser un autre jeu, lance-le puis recommence."
     else:
         note = ""
-    checks = vodka_checks(vendor, refresh) if game is VODKA else warzone_checks(vendor, refresh)
-    return [Check("Jeu analysé", INFO, game.label, note)] + checks
+    return [Check("Jeu analysé", INFO, game.label, note)] + _GAME_CHECKS[game](vendor, refresh)
 
 
 # ---------- Système ----------
@@ -457,7 +540,7 @@ def download_presentmon() -> Path:
     TOOLS_DIR.mkdir(parents=True, exist_ok=True)
     dest = TOOLS_DIR / f"PresentMon-{PRESENTMON_VERSION}-x64.exe"
     tmp = dest.with_suffix(".part")
-    req = urllib.request.Request(PRESENTMON_URL, headers={"User-Agent": "VodkaRDNABoost"})
+    req = urllib.request.Request(PRESENTMON_URL, headers={"User-Agent": "LMBBoost"})
     with urllib.request.urlopen(req, timeout=60) as r, tmp.open("wb") as f:
         f.write(r.read())
     os.replace(tmp, dest)
@@ -603,7 +686,7 @@ def capture_in_game(seconds: int = 20) -> FrameStats:
         raise RuntimeError("PresentMon n'est pas installé.")
     state = lock.game_state()
     if state.game is None:
-        raise RuntimeError("Ni Vodka RDNA ni Warzone n'est lancé.")
+        raise RuntimeError(f"Aucun jeu lancé ({NAMES_OR}).")
     # Le nom exact du processus en cours (vodka.exe ou vodka-znver5.exe, par exemple).
     table = lock.process_table()
     names = sorted({table[p] for p in state.pids if by_process(table.get(p, "")) is state.game})

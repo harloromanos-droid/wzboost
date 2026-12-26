@@ -98,8 +98,8 @@ def process_table() -> dict[int, str]:
 def protected_pids(snapshot: dict[int, tuple[str, int]] | None = None) -> frozenset[int]:
     """Processus que l'application ne ferme, ne suspend et ne bride JAMAIS, quelles que soient les listes :
 
-    - les jeux, leurs lanceurs et tout ce que ceux-ci ont démarré (ex. la fenêtre WebView2 du lanceur
-      Vodka, qui s'appelle msedgewebview2.exe comme celle de n'importe quelle autre appli) ;
+    - les jeux, leurs lanceurs et tout ce que ceux-ci ont démarré (ex. la fenêtre WebView2 d'un
+      lanceur, qui s'appelle msedgewebview2.exe comme celle de n'importe quelle autre appli) ;
     - ce qui a démarré le jeu (terminal qui exécute play.ps1, Playnite…) : un processus bridé transmet
       sa priorité basse à ceux qu'il lance ;
     - les logiciels de clip, et l'application elle-même (l'exe compilé tourne en deux processus).

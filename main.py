@@ -1,4 +1,4 @@
-"""Point d'entrée de Vodka RDNA Boost."""
+"""Point d'entrée de LARP More Better Boost."""
 import ctypes
 import sys
 from ctypes import wintypes
@@ -26,7 +26,8 @@ def main() -> int:
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel32.CreateMutexW.argtypes = [ctypes.c_void_p, wintypes.BOOL, wintypes.LPCWSTR]
     kernel32.CreateMutexW.restype = wintypes.HANDLE
-    # Même verrou que WZBoost : les deux applis partagent leurs sauvegardes et ne doivent pas tourner ensemble.
+    # Même verrou que Vodka RDNA Boost et WZBoost : ces applis partagent leurs sauvegardes et ne doivent
+    # pas tourner ensemble.
     _mutex = kernel32.CreateMutexW(None, False, "Local\\WZBoostSingleInstance")
     already = ctypes.get_last_error() == 183  # ERROR_ALREADY_EXISTS
 
@@ -37,7 +38,8 @@ def main() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
     if already:
-        QMessageBox.information(None, APP_NAME, f"{APP_NAME} ou WZBoost est déjà ouvert. Ferme-le d'abord.")
+        QMessageBox.information(None, APP_NAME, f"{APP_NAME}, Vodka RDNA Boost ou WZBoost est déjà "
+                                                  "ouvert. Ferme-le d'abord.")
         return 0
 
     from PySide6.QtGui import QFont

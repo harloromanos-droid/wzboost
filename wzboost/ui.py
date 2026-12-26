@@ -1,4 +1,4 @@
-"""Interface PySide6 de Vodka RDNA Boost."""
+"""Interface PySide6 de LARP More Better Boost."""
 from __future__ import annotations
 
 import colorsys
@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 
 from . import (APP_NAME, __version__, amd_color, audio, diagnostics, display, gpuprocs, latency, lock, network, priority,
                profiles, theme, winopt)
+from .games import NAMES_OR
 from .hotkey import MOD_CONTROL, MOD_SHIFT, VK_F9, VK_F10, GlobalHotkey
 from .store import APP_DIR, settings
 
@@ -356,7 +357,7 @@ class MainWindow(QMainWindow):
 
     def _about(self) -> None:
         QMessageBox.about(self, f"À propos de {APP_NAME}",
-                          f"<b>{APP_NAME} {__version__}</b><br>Optimiseur Windows pour Vodka RDNA et Warzone.<br>"
+                          f"<b>{APP_NAME} {__version__}</b><br>Optimiseur Windows pour {NAMES_OR}.<br>"
                           "Ne lit, ne modifie et n'injecte rien dans le jeu.<br><br>"
                           "<a href='https://github.com/harloromanos-droid/wzboost'>"
                           "github.com/harloromanos-droid/wzboost</a>")
@@ -913,7 +914,7 @@ class MainWindow(QMainWindow):
         lay = QVBoxLayout(w)
         lay.addWidget(_title("Input lag"))
         lay.addWidget(_note(
-            "1) « Analyser » vérifie Windows, l'écran, les surcouches et les réglages du jeu lancé, Vodka RDNA ou Warzone "
+            "1) « Analyser » vérifie Windows, l'écran, les surcouches et les réglages du jeu lancé "
             "(lus, jamais modifiés). "
             "2) « Tester la souris » mesure sa fréquence réelle : bouge-la en cercles rapides pendant 4 s. "
             "3) « Mesurer en jeu » enregistre 20 s de partie avec PresentMon (Intel) : FPS, latence de la carte "
@@ -1013,7 +1014,7 @@ class MainWindow(QMainWindow):
             self.lat_status.setText("Installe d'abord PresentMon avec le bouton ci-dessus.")
             return
         if not self._last_state.running:
-            self.lat_status.setText("Lance Vodka RDNA ou Warzone et entre en jeu avant de mesurer.")
+            self.lat_status.setText(f"Lance {NAMES_OR} et entre en jeu avant de mesurer.")
             return
         self.measure_btn.setEnabled(False)
         self.lat_status.setText((f"Retourne en partie : la mesure commence dans {delay} s et dure 20 s. "
@@ -1065,7 +1066,8 @@ class MainWindow(QMainWindow):
         lay = QVBoxLayout(w)
         lay.addWidget(_title("Programmes qui utilisent la carte graphique"))
         lay.addWidget(_note("Mesure l'utilisation GPU de chaque programme (comme le Gestionnaire des tâches). "
-                            "Le jeu, le lanceur Vodka, Windows, le pilote graphique, Discord et les logiciels de clip sont protégés et ne sont jamais fermés."))
+                            "Le jeu, son lanceur, Windows, le pilote graphique, Discord "
+                            "et les logiciels de clip sont protégés et ne sont jamais fermés."))
         row = QHBoxLayout()
         self.gpu_scan_btn = QPushButton("Analyser l'utilisation GPU")
         self.gpu_scan_btn.clicked.connect(self._gpu_scan)
@@ -1203,7 +1205,7 @@ class MainWindow(QMainWindow):
             self.game_label.setText(f"● {st.label} lancé (en arrière-plan)")
             self.game_label.setProperty("state", "bg")
         else:
-            self.game_label.setText("○ Vodka RDNA / Warzone non détecté — rien n'est appliqué")
+            self.game_label.setText("○ Aucun jeu détecté — rien n'est appliqué")
             self.game_label.setProperty("state", "off")
         self.game_label.style().unpolish(self.game_label)
         self.game_label.style().polish(self.game_label)

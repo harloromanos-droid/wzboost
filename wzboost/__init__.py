@@ -1,4 +1,4 @@
-"""Vodka RDNA Boost (anciennement WZBoost) : optimisation PC, filtre écran et égaliseur audio,
-actifs uniquement avec les jeux de games.py (Vodka RDNA et Warzone)."""
-APP_NAME = "Vodka RDNA Boost"
-__version__ = "2.0.0"
+"""LARP More Better Boost (auparavant Vodka RDNA Boost, puis WZBoost) : optimisation PC, filtre écran et
+égaliseur audio, actifs uniquement avec les jeux de games.py."""
+APP_NAME = "LARP More Better Boost"
+__version__ = "2.1.0"

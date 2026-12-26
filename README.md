@@ -1,17 +1,18 @@
-# Vodka RDNA Boost
+# LARP More Better Boost
 
-*(anciennement WZBoost)*
+*(auparavant Vodka RDNA Boost, puis WZBoost)*
 
-Optimiseur Windows pour **[Vodka RDNA](https://github.com/VGLALALA/vodka-rdna)** et **Call of Duty: Warzone** : filtre couleur et vibrance de l'écran,
+Optimiseur Windows pour **[LARP More Better](https://github.com/larp-more-better/larp-more-better)**,
+**[Vodka RDNA](https://github.com/VGLALALA/vodka-rdna)** et **Call of Duty: Warzone** : filtre couleur et vibrance de l'écran,
 égaliseur audio, réduction de l'input lag, diagnostic du PC et réglages système avancés,
 tous **réversibles**.
 
-> Vodka RDNA Boost n'est **pas** un cheat. Il ne lit, ne modifie et n'injecte rien dans le jeu, et
+> LARP More Better Boost n'est **pas** un cheat. Il ne lit, ne modifie et n'injecte rien dans le jeu, et
 > n'ouvre jamais le processus du jeu. Il agit uniquement sur Windows, l'affichage, le son et
 > les programmes en arrière-plan. Aucun outil tiers n'est garanti « sans risque » vis-à-vis
 > d'un anti-triche : utilise-le à tes risques, en connaissance de cause.
 
-Projet indépendant, sans lien avec les auteurs de Vodka RDNA, Activision, Microsoft, AMD, NVIDIA ou Intel.
+Projet indépendant, sans lien avec les auteurs de LARP More Better et de Vodka RDNA, Activision, Microsoft, AMD, NVIDIA ou Intel.
 Interface au style « Luna » inspiré de Windows XP (icônes et visuels originaux).
 
 ---
@@ -60,6 +61,7 @@ processus. L'application reconnaît seule le jeu lancé et adapte ses conseils.
 
 | Jeu | Processus | Réglages lus | Objectif de FPS |
 |---|---|---|---|
+| **LARP More Better** (vérifié avec la 0.9.1) | `larp.exe`, `larp-znver5.exe` | `lmb.toml` | 30 (cadence d'origine du jeu) |
 | **Vodka RDNA** | `vodka.exe`, `vodka-znver5.exe` | `settings.ini` (menu F10) et `launcher-config.json` | 30 (cadence d'origine du jeu) |
 | **Warzone** | `cod.exe` | fichier de réglages de Call of Duty | 100 |
 
@@ -68,8 +70,8 @@ la modifie dans l'exécutable compilé. `cod.exe` sert aussi aux autres modes de
 
 ## Ce qui n'est jamais fermé
 Quelles que soient les listes et les options, l'application ne ferme, ne suspend et ne bride jamais :
-- le jeu, le lanceur `vodka-launcher.exe` et tout ce qu'ils ont démarré, dont la fenêtre
-  WebView2 du lanceur ;
+- les jeux, leurs lanceurs (`larp-launcher.exe`, `vodka-launcher.exe`), les outils de préparation
+  de LARP More Better (`larp-baker.exe`…) et tout ce qu'ils ont démarré ;
 - ce qui a démarré le jeu (terminal qui exécute `play.ps1`, Playnite…) ;
 - les logiciels de clip (SteelSeries GG / Moments, OBS, Medal, ShadowPlay, AMD ReLive).
 
@@ -103,7 +105,7 @@ L'application demande les droits administrateur (nécessaires pour le registre m
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
-Produit `dist\Vodka RDNA Boost.exe` (un seul fichier, manifeste UAC administrateur). L'exe n'est pas
+Produit `dist\LARP More Better Boost.exe` (un seul fichier, manifeste UAC administrateur). L'exe n'est pas
 signé : Windows SmartScreen peut afficher un avertissement au premier lancement.
 
 ## Guide rapide : le moins d'input lag possible
@@ -118,7 +120,9 @@ signé : Windows SmartScreen peut afficher un avertissement au premier lancement
 4. Désactiver au démarrage ce qui ne sert pas (sous-onglet Démarrage), puis **redémarrer**.
 5. Daemons → réglages, puis **Mode Jeu Actif : ON**. Ne pas cumuler avec les onglets
    Priorité / Carte graphique (fermeture auto), qui font le même travail.
-6. Dans Vodka RDNA (menu F10) : FSR, génération d'images désactivée, puis Anti-Lag 2 activé.
+6. Dans LARP More Better (menu F10) : FSR ou XeSS sur AMD, génération d'images sur « off », V-Sync
+   désactivée. Reflex ne marche que sur NVIDIA.
+   Dans Vodka RDNA (menu F10) : FSR, génération d'images désactivée, puis Anti-Lag 2 activé.
    Avec la génération d'images, l'image est plus fluide mais la latence augmente, et Vodka
    n'utilise pas Anti-Lag 2.
    Dans Warzone : Anti-Lag 2 (AMD) ou Reflex (NVIDIA) activé, V-Sync et génération d'images

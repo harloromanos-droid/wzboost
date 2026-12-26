@@ -35,6 +35,20 @@ VODKA = Game(
     cpu_tip="Pour plus de FPS : moins d'applis en arrière-plan et HVCI désactivé. Baisser la résolution aidera peu.",
 )
 
+LMB = Game(
+    key="lmb",
+    label="LARP More Better",
+    # larp-znver5.exe : version pour Ryzen 9000 des paquets antérieurs à la 0.9.
+    processes=frozenset({"larp.exe", "larp-znver5.exe"}),
+    # Les « baker » préparent textures et shaders : les couper abîmerait la préparation du jeu.
+    launchers=frozenset({"larp-launcher.exe", "larp-baker.exe", "larp-shader-baker.exe", "larp-convert.exe"}),
+    fps_goal=30,
+    fps_low_goal=25,
+    goal_note="30 FPS est la cadence d'origine du jeu.",
+    gpu_tip="Dans le menu F10 ou le lanceur : « Upscaling quality » sur « perf », ou préréglage Series S.",
+    cpu_tip="Pour plus de FPS : moins d'applis en arrière-plan et HVCI désactivé. Baisser la résolution aidera peu.",
+)
+
 WARZONE = Game(
     key="warzone",
     label="Warzone",
@@ -46,7 +60,10 @@ WARZONE = Game(
     cpu_tip="Pour plus de FPS : moins d'applis en arrière-plan, HVCI désactivé, réglages processeur du jeu plus bas.",
 )
 
-GAMES: tuple[Game, ...] = (VODKA, WARZONE)
+GAMES: tuple[Game, ...] = (VODKA, LMB, WARZONE)
+
+# Noms pour les textes de l'interface : « A, B ou C ».
+NAMES_OR = ", ".join(g.label for g in GAMES[:-1]) + " ou " + GAMES[-1].label
 
 
 def by_process(name: str) -> Game | None:

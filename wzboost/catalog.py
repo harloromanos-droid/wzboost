@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from typing import Callable
 
 from . import actions as A
-from .games import VODKA
+from .games import LMB, VODKA
 from .store import JsonStore
 from .syscore import log, ps
 
@@ -363,11 +363,12 @@ def build_catalog() -> list[UTweak]:
                             R("HKLM", rf"{MMCSS}\Tasks\Games", "Clock Rate", 10000),
                             R("HKLM", rf"{MMCSS}\Tasks\Games", "Affinity", 0)],
                options={"SystemResponsiveness = 10": "10", "SystemResponsiveness = 0": "0"}, default="10"))
-    add(UTweak("ifeo_vodka", CAT_C, "Vodka RDNA en priorité haute (IFEO)",
-               "Windows lance vodka.exe et vodka-znver5.exe directement en priorité Haute (CpuPriorityClass = 3), "
-               "au prochain démarrage de Vodka. L'application n'ouvre jamais le processus du jeu.", ADV,
-               fixed(*[R("HKLM", rf"{IFEO}\{exe}\PerfOptions", "CpuPriorityClass", 3)
-                       for exe in sorted(VODKA.processes)])))
+    for game in (VODKA, LMB):
+        exes = sorted(game.processes)
+        add(UTweak(f"ifeo_{game.key}", CAT_C, f"{game.label} en priorité haute (IFEO)",
+                   f"Windows lance {' et '.join(exes)} directement en priorité Haute (CpuPriorityClass = 3), au prochain "
+                   "démarrage du jeu. L'application n'ouvre jamais le processus du jeu.", ADV,
+                   fixed(*[R("HKLM", rf"{IFEO}\{exe}\PerfOptions", "CpuPriorityClass", 3) for exe in exes])))
     add(UTweak("ifeo_game", CAT_C, "Warzone en priorité haute (IFEO)",
                "Windows lance cod.exe directement en priorité Haute (CpuPriorityClass = 3). L'application n'ouvre "
                "jamais le processus du jeu.", ADV,

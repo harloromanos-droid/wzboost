@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
 
 from . import catalog as C
 from . import APP_NAME, daemons, pcie, startup, syscore
+from .games import NAMES_OR
 from .store import settings
 
 # Badges (fond, texte) et couleurs d'état du thème Luna, lisibles sur fond blanc.
@@ -33,6 +34,11 @@ CHECKLIST = {
                    "V-Sync désactivée et « Allow tearing » activé dans le lanceur",
                    "Laisser finir la compilation des shaders au premier lancement (10 à 25 min)",
                    "Si les FPS sont bas : FSR « balanced » / « performance », puis préréglage graphique plus bas"],
+    "LARP More Better": ["Upscaler sur FSR ou XeSS : DLSS et Reflex ne marchent que sur NVIDIA",
+                         "Pour la réactivité : génération d'images sur « off »",
+                         "V-Sync désactivée et « Disable tearing » désactivé",
+                         "Laisser finir la préparation des textures et des shaders avant de jouer",
+                         "Si les FPS sont bas : « Upscaling quality » sur « perf », puis préréglage Series S"],
     "Warzone": ["V-Sync désactivée", "AMD Anti-Lag 2 activé (NVIDIA : Reflex Activé + Boost)",
                 "Génération d'images (FSR / DLSS FG) désactivée",
                 "Limite de FPS ~5 % sous la moyenne si le GPU est à 99 % (vérifier avec « Mesurer en jeu »)",
@@ -410,8 +416,8 @@ class UltraPanel(QWidget):
         scroll.setWidgetResizable(True)
         inner = QWidget()
         lay = QVBoxLayout(inner)
-        n = QLabel("Ces services ne tournent que si « Mode Jeu Actif » est ON et que le jeu (Vodka RDNA ou Warzone) "
-                   "est lancé. Ils s'arrêtent "
+        n = QLabel("Ces services ne tournent que si « Mode Jeu Actif » est ON et qu'un jeu pris en charge "
+                   f"({NAMES_OR}) est lancé. Ils s'arrêtent "
                    "et remettent tout comme avant à la fermeture du jeu ou de l'application. Gains non démontrés par des "
                    "mesures indépendantes pour le timer et la Standby List : vérifie avec « Mesurer en jeu ».")
         n.setWordWrap(True)
@@ -499,10 +505,10 @@ class UltraPanel(QWidget):
             btns.addWidget(b)
         btns.addStretch(1)
         l3.addLayout(btns, 6, 0, 1, 2)
-        l3.addWidget(QLabel("Priorité haute du jeu : réglages « Vodka RDNA / Warzone en priorité haute (IFEO) » "
+        l3.addWidget(QLabel("Priorité haute du jeu : réglages « … en priorité haute (IFEO) » "
                             "(onglet C), appliqués par Windows sans que l'application ouvre le jeu."), 7, 0, 1, 2)
-        l3.addWidget(QLabel("Toujours protégés (jamais fermés, suspendus ni bridés), quelles que soient les listes : Vodka "
-                            "RDNA et son lanceur, Warzone, SteelSeries GG / Moments, OBS, Medal, ShadowPlay, AMD ReLive."),
+        l3.addWidget(QLabel("Toujours protégés (jamais fermés, suspendus ni bridés), quelles que soient les listes : les jeux, "
+                            "leurs lanceurs, SteelSeries GG / Moments, OBS, Medal, ShadowPlay, AMD ReLive."),
                      8, 0, 1, 2)
         lay.addWidget(g3)
         lay.addStretch(1)
