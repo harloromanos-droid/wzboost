@@ -43,11 +43,11 @@ def find_config_dir() -> Path | None:
 
 def render(gains: list[float], active: bool) -> str:
     if not active:
-        return "# WZBoost : égaliseur inactif (Warzone non lancé)\n"
+        return "# Vodka RDNA Boost : égaliseur inactif (jeu non lancé)\n"
     # Pré-amplification négative = gain max, pour ne jamais saturer le son.
     preamp = -max(0.0, max(gains))
     pairs = "; ".join(f"{f} {g:g}" for f, g in zip(BANDS, gains))
-    return ("# WZBoost : égaliseur actif (Warzone lancé)\n"
+    return ("# Vodka RDNA Boost : égaliseur actif (jeu lancé)\n"
             f"Preamp: {preamp:g} dB\n"
             f"GraphicEQ: {pairs}\n")
 

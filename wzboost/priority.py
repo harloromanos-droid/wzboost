@@ -1,4 +1,4 @@
-"""Priorité au jeu : pendant que Warzone tourne, les applis choisies passent en
+"""Priorité au jeu : pendant que le jeu tourne, les applis choisies passent en
 priorité basse ou sont suspendues, puis sont remises comme avant à la fermeture du jeu.
 Le processus du jeu lui-même n'est jamais ouvert ni modifié."""
 from __future__ import annotations
@@ -49,8 +49,9 @@ class PriorityManager:
             self.release()
             return
         changed = False
+        protected = lock.protected_pids()
         for pid, name in table.items():
-            if name not in apps or pid in self.touched or name in lock.TARGET_PROCESSES or lock.is_capture_app(name):
+            if name not in apps or pid in self.touched or pid in protected:
                 continue
             try:
                 p = psutil.Process(pid)

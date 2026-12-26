@@ -188,7 +188,7 @@ class Closed:
 
 
 class GameBooster:
-    """Pendant que Warzone tourne : applique la liste noire (fermer ou suspendre) et bride le reste
+    """Pendant que le jeu tourne : applique la liste noire (fermer ou suspendre) et bride le reste
     de l'arrière-plan (priorité basse + EcoQoS). Le jeu n'est jamais ouvert ni modifié."""
 
     def __init__(self) -> None:
@@ -197,6 +197,7 @@ class GameBooster:
         self.mode = "close"            # "close" | "suspend"
         self.throttle_background = True
         self.background_priority = psutil.BELOW_NORMAL_PRIORITY_CLASS
+        self._protected = lock.protected_pids()  # relu avant chaque passage
         self.suspended: dict[int, str] = {}
         self.throttled: dict[int, dict] = {}
         self._recover()
@@ -223,13 +224,13 @@ class GameBooster:
             backup.delete("booster_state")
 
     def _allowed(self, pid: int, name: str) -> bool:
-        # Les logiciels de clip (SteelSeries Moments…) passent avant les listes : jamais fermés ni bridés.
-        return (name not in SYSTEM_SAFE and name not in lock.TARGET_PROCESSES and not lock.is_capture_app(name)
-                and name not in self.whitelist and pid not in (0, 4, os.getpid()))
+        # Le jeu, son lanceur et les logiciels de clip passent avant les listes : jamais fermés ni bridés.
+        return name not in SYSTEM_SAFE and name not in self.whitelist and pid not in self._protected
 
     def boost_now(self, table: dict[int, str] | None = None) -> list[str]:
         """Applique la liste noire maintenant. Retourne un compte rendu."""
         table = table or lock.process_table()
+        self._protected = lock.protected_pids()
         report, closed = [], backup.get("booster_closed") or []
         for pid, name in table.items():
             if name not in self.blacklist or not self._allowed(pid, name):
@@ -264,6 +265,7 @@ class GameBooster:
     def throttle(self, table: dict[int, str]) -> None:
         if not self.throttle_background:
             return
+        self._protected = lock.protected_pids()
         my_session = _session(os.getpid())
         changed = False
         for pid, name in table.items():

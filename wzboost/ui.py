@@ -1,4 +1,4 @@
-"""Interface PySide6 de WZBoost."""
+"""Interface PySide6 de Vodka RDNA Boost."""
 from __future__ import annotations
 
 import colorsys
@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
     QToolButton, QVBoxLayout, QWidget,
 )
 
-from . import (__version__, amd_color, audio, diagnostics, display, gpuprocs, latency, lock, network, priority,
+from . import (APP_NAME, __version__, amd_color, audio, diagnostics, display, gpuprocs, latency, lock, network, priority,
                profiles, theme, winopt)
 from .hotkey import MOD_CONTROL, MOD_SHIFT, VK_F9, VK_F10, GlobalHotkey
 from .store import APP_DIR, settings
@@ -29,9 +29,9 @@ HOTKEY_TEXT = "Ctrl + Maj + F9"
 # Nom de l'onglet -> (titre affiché, sous-titre de l'en-tête, icône du thème).
 MODULES = {
     "Profils": ("Profils", "Préconfigurations qui règlent tout d'un coup.", "profils"),
-    "Écran": ("Écran et vibrance", "Filtre couleur et saturation, appliqués seulement avec Warzone au premier plan. "
+    "Écran": ("Écran et vibrance", "Filtre couleur et saturation, appliqués seulement avec le jeu au premier plan. "
                                    "Le jeu n'est jamais modifié.", "ecran"),
-    "Audio": ("Audio", "Égaliseur via Equalizer APO, actif seulement quand Warzone tourne.", "audio"),
+    "Audio": ("Audio", "Égaliseur via Equalizer APO, actif seulement quand le jeu tourne.", "audio"),
     "Input lag": ("Input lag", "Analyse du PC et du jeu, test de la souris et mesure en jeu avec PresentMon.",
                   "latency"),
     "Ultra-Low Latency": ("Ultra-Low Latency", "Réglages système avancés, sauvegardés avant modification et "
@@ -86,7 +86,7 @@ def _note(text: str) -> QLabel:
 class MainWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
-        self.setWindowTitle("WZBoost — optimisation Warzone")
+        self.setWindowTitle(APP_NAME)
         self.resize(980, 720)
         self.pool = QThreadPool.globalInstance()
         self._tasks: list[Task] = []
@@ -119,7 +119,7 @@ class MainWindow(QMainWindow):
         root = QVBoxLayout(central)
         root.setContentsMargins(3, 0, 3, 3)
         root.setSpacing(0)
-        self.title_bar = theme.XPTitleBar(self, "WZBoost — Optimisation Warzone")
+        self.title_bar = theme.XPTitleBar(self, APP_NAME)
         root.addWidget(self.title_bar)
         self._build_header()  # widgets de statut, placés ensuite dans le panneau et la barre d'état
         self.tabs = QTabWidget()
@@ -207,11 +207,11 @@ class MainWindow(QMainWindow):
             m.addAction(p.name, lambda p=p: (self._go_name("Profils"), self._apply_profile(p)))
         m = bar.addMenu("&Outils")
         m.addAction(theme.icon("log"), "Ouvrir le journal", self._open_log)
-        m.addAction(theme.icon("folder"), "Ouvrir le dossier de WZBoost", lambda: os.startfile(str(APP_DIR)))
+        m.addAction(theme.icon("folder"), "Ouvrir le dossier de l'application", lambda: os.startfile(str(APP_DIR)))
         m.addSeparator()
         m.addAction(theme.icon("restore"), "Tout remettre d'origine", self._restore_everything)
         m = bar.addMenu("&?")
-        m.addAction("À propos de WZBoost", self._about)
+        m.addAction(f"À propos de {APP_NAME}", self._about)
         return bar
 
     def _build_toolbar(self) -> QWidget:
@@ -275,7 +275,7 @@ class MainWindow(QMainWindow):
         box, body = theme.pane_group("Actions rapides")
         for text, ic, slot in (("Tout remettre d'origine", "restore", self._restore_everything),
                                ("Ouvrir le journal", "log", self._open_log),
-                               ("Dossier de WZBoost", "folder", lambda: os.startfile(str(APP_DIR)))):
+                               ("Dossier de l'application", "folder", lambda: os.startfile(str(APP_DIR)))):
             b = theme.pane_link(text, ic)
             b.clicked.connect(slot)
             body.addWidget(b)
@@ -315,7 +315,7 @@ class MainWindow(QMainWindow):
         lay.addWidget(self.sb_game)
         lay.addWidget(self.sb_effects)
         lay.addWidget(self.sb_reboot, 1)
-        lay.addWidget(QLabel(f"WZBoost {__version__}"))
+        lay.addWidget(QLabel(f"{APP_NAME} {__version__}"))
         grip = QSizeGrip(sb)
         lay.addWidget(grip, 0, Qt.AlignBottom | Qt.AlignRight)
         return sb
@@ -352,18 +352,18 @@ class MainWindow(QMainWindow):
         if log_file.exists():
             os.startfile(str(log_file))
         else:
-            QMessageBox.information(self, "WZBoost", "Le journal est encore vide.")
+            QMessageBox.information(self, APP_NAME, "Le journal est encore vide.")
 
     def _about(self) -> None:
-        QMessageBox.about(self, "À propos de WZBoost",
-                          f"<b>WZBoost {__version__}</b><br>Optimiseur Windows pour Warzone.<br>"
+        QMessageBox.about(self, f"À propos de {APP_NAME}",
+                          f"<b>{APP_NAME} {__version__}</b><br>Optimiseur Windows pour Vodka RDNA et Warzone.<br>"
                           "Ne lit, ne modifie et n'injecte rien dans le jeu.<br><br>"
                           "<a href='https://github.com/harloromanos-droid/wzboost'>"
                           "github.com/harloromanos-droid/wzboost</a>")
 
     def _update_chrome(self, st) -> None:
         """Barre d'état et profil affiché, mis à jour chaque seconde."""
-        self.sb_game.setText("Warzone : " + ("au premier plan" if st.foreground else "lancé" if st.running
+        self.sb_game.setText(f"{st.label} : " + ("au premier plan" if st.foreground else "lancé" if st.running
                                              else "non détecté"))
         self.sb_effects.setText(self.effects_label.text())
         self.sb_reboot.setText("Redémarrage requis : " + ("oui" if self.ultra.reboot_needed else "non"))
@@ -376,7 +376,7 @@ class MainWindow(QMainWindow):
         lay.addWidget(_title("Filtre couleur de l'écran"))
         lay.addWidget(_note(
             "Courbe fixe appliquée à tout l'écran par la carte graphique (comme le « Black eQualizer » "
-            "des écrans gaming). Elle ne s'active que quand Warzone est au premier plan et disparaît "
+            "des écrans gaming). Elle ne s'active que quand le jeu est au premier plan et disparaît "
             "dès que tu changes de fenêtre. Le jeu n'est pas modifié. Sans effet si le HDR Windows est activé."))
 
         top = QHBoxLayout()
@@ -514,7 +514,7 @@ class MainWindow(QMainWindow):
         lay.addWidget(_title("Égaliseur audio"))
         lay.addWidget(_note(
             "Égaliseur appliqué au son de ton casque par Equalizer APO (gratuit). Il s'active seulement "
-            "quand Warzone est lancé et revient à plat ensuite. Le jeu n'est pas modifié."))
+            "quand le jeu est lancé et revient à plat ensuite. Le jeu n'est pas modifié."))
         self.eq_status = _note("")
         lay.addWidget(self.eq_status)
         recheck = QPushButton("Re-vérifier Equalizer APO")
@@ -684,14 +684,14 @@ class MainWindow(QMainWindow):
         try:
             if t.is_applied():
                 if not t.revert():
-                    QMessageBox.information(self, "WZBoost", "Ce réglage était déjà actif avant WZBoost : "
+                    QMessageBox.information(self, APP_NAME, "Ce réglage était déjà actif avant l'application : "
                                             "rien à annuler.")
             else:
                 t.apply()
                 if t.needs_reboot:
-                    QMessageBox.information(self, "WZBoost", "Réglage appliqué. Redémarre le PC pour qu'il prenne effet.")
+                    QMessageBox.information(self, APP_NAME, "Réglage appliqué. Redémarre le PC pour qu'il prenne effet.")
         except (OSError, RuntimeError) as e:
-            QMessageBox.warning(self, "WZBoost", str(e))
+            QMessageBox.warning(self, APP_NAME, str(e))
         self._refresh_tweaks()
 
     # ----- Réseau -----
@@ -746,7 +746,7 @@ class MainWindow(QMainWindow):
         w = QWidget()
         lay = QVBoxLayout(w)
         lay.addWidget(_title("Priorité au jeu"))
-        lay.addWidget(_note("Pendant que Warzone tourne, les applis cochées sont bridées, puis remises comme "
+        lay.addWidget(_note("Pendant que le jeu tourne, les applis cochées sont bridées, puis remises comme "
                             "avant quand le jeu se ferme. Le processus du jeu n'est jamais touché."))
         self.prio_enabled = QCheckBox("Activer la priorité au jeu")
         self.prio_enabled.setChecked(settings.get("prio_enabled", False))
@@ -802,7 +802,7 @@ class MainWindow(QMainWindow):
             return
         if not name.endswith(".exe"):
             name += ".exe"
-        if name in lock.TARGET_PROCESSES or name in self.prio_checks:
+        if name in lock.TARGET_PROCESSES or name in lock.LAUNCHERS or name in self.prio_checks:
             return
         self.prio_apps[name] = True
         settings.set("prio_apps", self.prio_apps)
@@ -819,7 +819,7 @@ class MainWindow(QMainWindow):
         w = QWidget()
         lay = QVBoxLayout(w)
         lay.addWidget(_title("Freezes expliqués"))
-        lay.addWidget(_note(f"Quand le jeu freeze, appuie sur {HOTKEY_TEXT} : WZBoost analyse les 10 dernières "
+        lay.addWidget(_note(f"Quand le jeu freeze, appuie sur {HOTKEY_TEXT} : l'application analyse les 10 dernières "
                             "secondes (processeur, RAM, disque, programmes en arrière-plan) et note la cause "
                             "probable ici et dans freezes.log."))
         btn = QPushButton("Analyser maintenant")
@@ -871,7 +871,7 @@ class MainWindow(QMainWindow):
                          "graphique seront fermés automatiquement (travail non enregistré perdu).")
         if p.prio_mode == priority.MODE_SUSPEND and p.prio_enabled:
             lines.append("\nLes applis cochées dans « Priorité » seront suspendues pendant les parties.")
-        if QMessageBox.question(self, "WZBoost", "\n".join(lines)) != QMessageBox.Yes:
+        if QMessageBox.question(self, APP_NAME, "\n".join(lines)) != QMessageBox.Yes:
             return
         errors, reboot = [], False
         for t in todo:
@@ -913,7 +913,8 @@ class MainWindow(QMainWindow):
         lay = QVBoxLayout(w)
         lay.addWidget(_title("Input lag"))
         lay.addWidget(_note(
-            "1) « Analyser » vérifie Windows, l'écran, les surcouches et les réglages de Warzone (lus, jamais modifiés). "
+            "1) « Analyser » vérifie Windows, l'écran, les surcouches et les réglages du jeu lancé, Vodka RDNA ou Warzone "
+            "(lus, jamais modifiés). "
             "2) « Tester la souris » mesure sa fréquence réelle : bouge-la en cercles rapides pendant 4 s. "
             "3) « Mesurer en jeu » enregistre 20 s de partie avec PresentMon (Intel) : FPS, latence de la carte "
             "graphique, mode d'affichage et input lag. Raccourci en partie : Ctrl + Maj + F10."))
@@ -1012,7 +1013,7 @@ class MainWindow(QMainWindow):
             self.lat_status.setText("Installe d'abord PresentMon avec le bouton ci-dessus.")
             return
         if not self._last_state.running:
-            self.lat_status.setText("Lance Warzone et entre en partie avant de mesurer.")
+            self.lat_status.setText("Lance Vodka RDNA ou Warzone et entre en jeu avant de mesurer.")
             return
         self.measure_btn.setEnabled(False)
         self.lat_status.setText((f"Retourne en partie : la mesure commence dans {delay} s et dure 20 s. "
@@ -1039,7 +1040,7 @@ class MainWindow(QMainWindow):
 
     def _lat_download_pm(self) -> None:
         if QMessageBox.question(
-                self, "WZBoost",
+                self, APP_NAME,
                 f"Télécharger PresentMon {latency.PRESENTMON_VERSION} (outil open source d'Intel, 0,9 Mo) depuis "
                 "github.com/GameTechDev/PresentMon ?\nIl lit les statistiques d'affichage de Windows, sans toucher au jeu.") \
                 != QMessageBox.Yes:
@@ -1064,7 +1065,7 @@ class MainWindow(QMainWindow):
         lay = QVBoxLayout(w)
         lay.addWidget(_title("Programmes qui utilisent la carte graphique"))
         lay.addWidget(_note("Mesure l'utilisation GPU de chaque programme (comme le Gestionnaire des tâches). "
-                            "Le jeu, Windows, le pilote graphique et Discord sont protégés et ne sont jamais fermés."))
+                            "Le jeu, le lanceur Vodka, Windows, le pilote graphique, Discord et les logiciels de clip sont protégés et ne sont jamais fermés."))
         row = QHBoxLayout()
         self.gpu_scan_btn = QPushButton("Analyser l'utilisation GPU")
         self.gpu_scan_btn.clicked.connect(self._gpu_scan)
@@ -1085,7 +1086,7 @@ class MainWindow(QMainWindow):
         lay.addWidget(self.gpu_table, 1)
 
         auto = QHBoxLayout()
-        self.gpu_auto = QCheckBox("Pendant que Warzone tourne, fermer automatiquement les programmes qui utilisent plus de")
+        self.gpu_auto = QCheckBox("Pendant que le jeu tourne, fermer automatiquement les programmes qui utilisent plus de")
         self.gpu_auto.setChecked(settings.get("gpu_auto", False))
         self.gpu_auto.toggled.connect(lambda v: settings.set("gpu_auto", v))
         self.gpu_threshold = QSpinBox()
@@ -1134,7 +1135,7 @@ class MainWindow(QMainWindow):
             self.gpu_log.appendPlainText("Sélectionne au moins un programme non protégé.")
             return
         names = "\n".join(f"  • {p.name} (PID {p.pid}, {p.gpu:.1f} %)" for p in targets)
-        if QMessageBox.question(self, "WZBoost", f"Fermer ces programmes ?\n{names}\n\nLeur travail non enregistré "
+        if QMessageBox.question(self, APP_NAME, f"Fermer ces programmes ?\n{names}\n\nLeur travail non enregistré "
                                 "sera perdu.") != QMessageBox.Yes:
             return
         for p in targets:
@@ -1157,24 +1158,24 @@ class MainWindow(QMainWindow):
         st = lock.game_state(table)
         self._last_state = st
 
-        # Filtre écran : seulement Warzone au premier plan.
+        # Filtre écran : seulement jeu au premier plan.
         want_filter = self.filter_enabled.isChecked() and st.foreground
         if want_filter and not self.display.active:
             self._apply_filter_now()
         elif not want_filter and self.display.active:
             self._remove_filter()
-            self.filter_status.setText("Filtre retiré (Warzone n'est pas au premier plan).")
+            self.filter_status.setText("Filtre retiré (le jeu n'est pas au premier plan).")
         elif self.display.active:
             self.display.reassert()
 
-        # Fermeture auto des programmes gourmands en GPU : seulement Warzone lancé, scan toutes les 15 s.
+        # Fermeture auto des programmes gourmands en GPU : seulement jeu lancé, scan toutes les 15 s.
         if (st.running and self.gpu_auto.isChecked() and not self._gpu_scan_busy
                 and time.time() - self._gpu_last_scan > 15):
             self._gpu_scan_busy = True
             self._gpu_last_scan = time.time()
             self._run(gpuprocs.sample_gpu, self._gpu_auto_done, lambda e: setattr(self, "_gpu_scan_busy", False))
 
-        # Égaliseur : seulement Warzone lancé.
+        # Égaliseur : seulement jeu lancé.
         want_eq = self.eq_enabled.isChecked() and st.running
         if self.eq.available and want_eq != self._eq_written and (self.eq_enabled.isChecked() or self._eq_written):
             try:
@@ -1190,19 +1191,19 @@ class MainWindow(QMainWindow):
             from .syscore import log
             log.error("Daemons : %s", e)
 
-        # Priorité : seulement Warzone lancé.
+        # Priorité : seulement jeu lancé.
         apps = {n for n, on in self.prio_apps.items() if on}
         self.prio.update(table, self.prio_enabled.isChecked() and st.running, apps, self.prio_mode)
         self.prio_status.setText(self.prio.summary())
 
         if st.foreground:
-            self.game_label.setText("● Warzone au premier plan")
+            self.game_label.setText(f"● {st.label} au premier plan")
             self.game_label.setProperty("state", "fg")
         elif st.running:
-            self.game_label.setText("● Warzone lancé (en arrière-plan)")
+            self.game_label.setText(f"● {st.label} lancé (en arrière-plan)")
             self.game_label.setProperty("state", "bg")
         else:
-            self.game_label.setText("○ Warzone non détecté — rien n'est appliqué")
+            self.game_label.setText("○ Vodka RDNA / Warzone non détecté — rien n'est appliqué")
             self.game_label.setProperty("state", "off")
         self.game_label.style().unpolish(self.game_label)
         self.game_label.style().polish(self.game_label)
@@ -1229,7 +1230,7 @@ class MainWindow(QMainWindow):
         self.pool.start(task)
 
     def _restore_everything(self) -> None:
-        if QMessageBox.question(self, "WZBoost", "Remettre tous les réglages modifiés par WZBoost comme "
+        if QMessageBox.question(self, APP_NAME, "Remettre tous les réglages modifiés par l'application comme "
                                 "avant (Windows, écran, son, priorités) ?") != QMessageBox.Yes:
             return
         self.filter_enabled.setChecked(False)
@@ -1254,7 +1255,7 @@ class MainWindow(QMainWindow):
         msg += "\nModule Ultra-Low Latency restauré."
         if ultra_errors:
             msg += "\nErreurs : " + " ; ".join(ultra_errors[:5])
-        QMessageBox.information(self, "WZBoost", msg)
+        QMessageBox.information(self, APP_NAME, msg)
 
     def closeEvent(self, event) -> None:  # noqa: N802
         self.timer.stop()

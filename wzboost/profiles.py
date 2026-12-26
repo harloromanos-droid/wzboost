@@ -26,7 +26,7 @@ PROFILES: list[Profile] = [
         "Input lag minimum (performance max)",
         "Tout pour la réactivité et les FPS : tous les réglages Windows (dont HVCI coupé, redémarrage requis), "
         "applis cochées suspendues pendant la partie, fermeture automatique des programmes qui utilisent "
-        "la carte graphique, couleurs neutres. Dans le jeu : Anti-Lag 2 activé, V-Sync coupée, génération d'images coupée.",
+        "la carte graphique, couleurs neutres. Dans le jeu : génération d'images coupée, puis Anti-Lag 2 activé, V-Sync coupée.",
         tweaks=ALL_PERF + ["hvci"], filter_enabled=False, filter_preset="Neutre",
         prio_enabled=True, prio_mode="suspend", gpu_autoclose=True, gpu_threshold=2,
     ),

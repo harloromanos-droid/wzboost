@@ -1,13 +1,14 @@
-"""Analyse de l'input lag : réglages du PC, réglages de Warzone (lecture seule),
+"""Analyse de l'input lag : réglages du PC, réglages du jeu (lecture seule),
 fréquence d'interrogation de la souris et mesure réelle en jeu via PresentMon (Intel).
 
-Rien ici ne modifie le jeu. Le fichier de réglages de Warzone est seulement LU.
+Rien ici ne modifie le jeu. Les fichiers de réglages de Vodka RDNA et de Warzone sont seulement LUS.
 PresentMon lit les événements système de Windows (ETW) : il n'injecte rien dans le jeu.
 """
 from __future__ import annotations
 
 import csv
 import ctypes
+import json
 import os
 import re
 import statistics
@@ -22,6 +23,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import diagnostics, lock, winopt
+from .games import VODKA, WARZONE, Game, by_process
 from .store import APP_DIR
 
 OK, WARN, BAD, INFO = "ok", "warn", "bad", "info"
@@ -144,8 +146,102 @@ def warzone_checks(vendor: str, refresh: int) -> list[Check]:
     if _is_true(s.get("DynamicSceneResolution")):
         checks.append(Check("Résolution dynamique", INFO, "Activée",
                             "Le jeu baisse la résolution pour tenir les FPS : bon pour la latence, l'image peut être moins nette."))
-    checks.append(Check("Fichier lu", INFO, str(path), "Lecture seule : WZBoost ne modifie jamais ce fichier."))
+    checks.append(Check("Fichier lu", INFO, str(path), "Lecture seule : l'application ne modifie jamais ce fichier."))
     return checks
+
+
+# ---------- Réglages de Vodka RDNA (lecture seule) ----------
+
+VODKA_DIR = Path(os.environ.get("APPDATA", "")) / "app.vglalala.vodka-rdna"
+_INI_LINE = re.compile(r"^\s*(\w+)\s*=\s*(.*?)\s*$")
+
+
+def vodka_launcher_config() -> dict:
+    """Réglages du lanceur ({} si absents ou illisibles)."""
+    try:
+        cfg = json.loads((VODKA_DIR / "launcher-config.json").read_text(encoding="utf-8-sig"))
+        return cfg if isinstance(cfg, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def vodka_settings_file(config: dict) -> Path | None:
+    """settings.ini du menu F10 : <dossier data>/<identifiant du jeu>/settings.ini."""
+    data = Path((config.get("paths") or {}).get("dataDir") or VODKA_DIR / "data")
+    files = list(data.glob("*/settings.ini")) if data.is_dir() else []
+    return max(files, key=lambda p: p.stat().st_mtime) if files else None
+
+
+def read_vodka_settings(path: Path) -> dict[str, str]:
+    values: dict[str, str] = {}
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():  # lecture seule
+        m = _INI_LINE.match(line)  # les commentaires commencent par « ; »
+        if m:
+            values[m.group(1).lower()] = m.group(2).lower()
+    return values
+
+
+def vodka_checks(vendor: str, refresh: int) -> list[Check]:
+    config = vodka_launcher_config()
+    path = vodka_settings_file(config)
+    if not path:
+        return [Check("Réglages de Vodka RDNA", INFO, "Fichier settings.ini introuvable (lance le jeu une fois).")]
+    s = read_vodka_settings(path)
+    launch = config.get("launch") or {}
+    checks: list[Check] = []
+
+    def shown(key: str) -> str:
+        return s.get(key) or "par défaut"
+
+    # Génération d'images et Anti-Lag 2 vont ensemble : Vodka coupe Anti-Lag pendant qu'il génère des images
+    # (sa doc : les deux à la fois bloquaient chaque image ~200 ms sur certaines cartes).
+    fg = s.get("frame_generation", "default") in ("2x", "3x", "4x")
+    anti_lag = s.get("anti_lag") == "on"
+    checks.append(Check("Génération d'images", WARN if fg else OK, f"Activée ({shown('frame_generation')})" if fg else "Désactivée",
+                        "Image plus fluide, mais plus de latence. Si la réactivité compte plus, mets-la sur « off » "
+                        "(menu F10)." if fg else ""))
+    if vendor == "amd":
+        if fg:
+            checks.append(Check("AMD Anti-Lag 2", INFO, "Activé" if anti_lag else "Désactivé",
+                                "Vodka ne l'utilise pas pendant la génération d'images : rien à changer tant qu'elle est active."))
+        else:
+            checks.append(Check("AMD Anti-Lag 2", OK if anti_lag else BAD, "Activé" if anti_lag else "Désactivé",
+                                "" if anti_lag else "Active « AMD Anti-Lag 2 » dans le menu F10 : il réduit la latence quand "
+                                                    "la carte graphique est à fond."))
+    up = s.get("upscaler", "default")
+    wrong = vendor == "amd" and up == "dlss"
+    checks.append(Check("Upscaler", WARN if wrong else OK if up in ("fsr", "xess", "dlss") else INFO,
+                        f"{shown('upscaler')} · {shown('upscaler_mode')}",
+                        "DLSS ne marche que sur NVIDIA : choisis FSR (menu F10)." if wrong else
+                        "Pour gagner des FPS : mode « balanced » ou « performance »."))
+    if s.get("neural_rendering") == "on":
+        checks.append(Check("Neural Rendering", WARN, "Activé", "Coûte plusieurs millisecondes de carte graphique par "
+                                                                "image : coupe-le pour gagner des FPS."))
+    checks.append(Check("Limite de FPS", INFO, f"{shown('frame_rate')} (écran {refresh} Hz)",
+                        "Le menu F10 va jusqu'à 60, hors images générées."))
+    if launch:
+        vsync = bool(launch.get("vsync"))
+        checks.append(Check("V-Sync (lanceur)", BAD if vsync else OK, "Activée" if vsync else "Désactivée",
+                            "Désactive-la dans le lanceur : elle ajoute de la latence." if vsync else ""))
+        if launch.get("allowTearing") is False:
+            checks.append(Check("Tearing autorisé (lanceur)", WARN, "Non", "Autorise-le pour réduire la latence."))
+        checks.append(Check("Profil du lanceur", INFO, f"{launch.get('console', '?')} · graphismes "
+                            f"{launch.get('graphicsPreset', '?')}",
+                            "Le profil Series S et un préréglage plus bas demandent moins à la carte graphique."))
+    checks.append(Check("Fichier lu", INFO, str(path), "Lecture seule : l'application ne modifie jamais ce fichier."))
+    return checks
+
+
+def game_checks(vendor: str, refresh: int) -> list[Check]:
+    """Réglages du jeu lancé ; sans jeu lancé, ceux de Vodka RDNA (ou de Warzone si Vodka n'est pas installé)."""
+    game = lock.game_state().game
+    if game is None:
+        game = VODKA if VODKA_DIR.is_dir() else WARZONE
+        note = "Aucun jeu lancé. Pour analyser l'autre jeu, lance-le puis recommence."
+    else:
+        note = ""
+    checks = vodka_checks(vendor, refresh) if game is VODKA else warzone_checks(vendor, refresh)
+    return [Check("Jeu analysé", INFO, game.label, note)] + checks
 
 
 # ---------- Système ----------
@@ -164,7 +260,7 @@ OVERLAYS = {
     "obs64.exe": "OBS (capture)",
     "sunshine.exe": "Sunshine (serveur de streaming)",
     "amdow.exe": "Surcouche AMD",
-    "ssoverlay.exe": "Surcouche SteelSeries GG (clips Moments : gardée par WZBoost)",
+    "ssoverlay.exe": "Surcouche SteelSeries GG (clips Moments : gardée par l'application)",
     "nvidia share.exe": "NVIDIA ShadowPlay (enregistrement)",
     "nvidia overlay.exe": "Surcouche NVIDIA",
     "discord.exe": "Discord (surcouche en jeu si activée)",
@@ -243,7 +339,7 @@ def system_checks() -> tuple[list[Check], str, int]:
 
 def full_analysis() -> list[Check]:
     checks, vendor, refresh = system_checks()
-    return checks + warzone_checks(vendor, refresh)
+    return checks + game_checks(vendor, refresh)
 
 
 # ---------- Fréquence d'interrogation de la souris (Raw Input) ----------
@@ -361,7 +457,7 @@ def download_presentmon() -> Path:
     TOOLS_DIR.mkdir(parents=True, exist_ok=True)
     dest = TOOLS_DIR / f"PresentMon-{PRESENTMON_VERSION}-x64.exe"
     tmp = dest.with_suffix(".part")
-    req = urllib.request.Request(PRESENTMON_URL, headers={"User-Agent": "WZBoost"})
+    req = urllib.request.Request(PRESENTMON_URL, headers={"User-Agent": "VodkaRDNABoost"})
     with urllib.request.urlopen(req, timeout=60) as r, tmp.open("wb") as f:
         f.write(r.read())
     os.replace(tmp, dest)
@@ -411,11 +507,11 @@ def _floats(rows, key) -> list[float]:
     return vals
 
 
-def parse_presentmon_csv(path: Path, process: str = "cod.exe") -> FrameStats:
+def parse_presentmon_csv(path: Path, game: Game = VODKA) -> FrameStats:
     with path.open(newline="", encoding="utf-8", errors="replace") as f:
         rows = list(csv.DictReader(f))
     if rows and "Application" in rows[0]:
-        rows = [r for r in rows if (r.get("Application") or "").lower() == process] or rows
+        rows = [r for r in rows if (r.get("Application") or "").lower() in game.processes] or rows
     if len(rows) < 30:
         raise RuntimeError("Pas assez d'images capturées : le jeu doit être en partie (pas dans un menu) pendant la mesure.")
     keys = {_norm(k): k for k in rows[0].keys()}
@@ -448,16 +544,18 @@ def parse_presentmon_csv(path: Path, process: str = "cod.exe") -> FrameStats:
         vals = _floats(rows, _col(keys, *cands))
         if vals:
             setattr(stats, attr, statistics.fmean(vals))
-    stats.verdict = frame_verdict(stats)
+    stats.verdict = frame_verdict(stats, game)
     return stats
 
 
-def frame_verdict(s: FrameStats) -> list[Check]:
-    v: list[Check] = []
-    fps_ok = s.fps_avg >= 100 and s.fps_1low >= 80
+def frame_verdict(s: FrameStats, game: Game) -> list[Check]:
+    v: list[Check] = [Check("Jeu mesuré", INFO, game.label)]
+    fps_ok = s.fps_avg >= game.fps_goal and s.fps_1low >= game.fps_low_goal
     v.append(Check("FPS", OK if fps_ok else BAD,
                    f"{s.fps_avg:.0f} FPS en moyenne, 1 % bas à {s.fps_1low:.0f} FPS ({s.frametime_avg:.1f} ms par image)",
-                   "" if fps_ok else "Sous l'objectif de 100 FPS : regarde ci-dessous ce qui limite (processeur ou carte graphique)."))
+                   "" if fps_ok else f"Sous l'objectif ({game.fps_goal} FPS, 1 % bas {game.fps_low_goal}). "
+                                     + (game.goal_note + " " if game.goal_note else "") +
+                                     "Regarde ci-dessous ce qui limite (processeur ou carte graphique)."))
     low = s.present_mode.lower()
     if "independent flip" in low:
         v.append(Check("Mode de présentation", OK, s.present_mode,
@@ -472,12 +570,10 @@ def frame_verdict(s: FrameStats) -> list[Check]:
         r = s.gpu_busy_ratio
         if r >= 0.95:
             v.append(Check("Ce qui limite", WARN, f"Carte graphique (occupée {r * 100:.0f} % du temps)",
-                           "Quand le GPU est à fond, des images s'accumulent en file d'attente. Garde Anti-Lag 2 activé, "
-                           "baisse les réglages qui chargent le GPU, ou limite les FPS ~5 % sous ta moyenne."))
+                           "Quand le GPU est à fond, des images s'accumulent en file d'attente. " + game.gpu_tip))
         elif r <= 0.8:
             v.append(Check("Ce qui limite", INFO, f"Processeur (GPU occupé {r * 100:.0f} % du temps)",
-                           "Pas de file d'attente GPU : bon pour la latence. Pour plus de FPS : moins d'applis en "
-                           "arrière-plan, HVCI désactivé, réglages processeur du jeu plus bas."))
+                           "Pas de file d'attente GPU : bon pour la latence. " + game.cpu_tip))
         else:
             v.append(Check("Ce qui limite", OK, f"Équilibré (GPU occupé {r * 100:.0f} % du temps)"))
     if s.gpu_latency_ms is not None:
@@ -486,8 +582,7 @@ def frame_verdict(s: FrameStats) -> list[Check]:
         status = OK if frames_q < 0.5 else WARN if frames_q < 1.0 else BAD
         v.append(Check("Latence carte graphique (file d'attente)", status,
                        f"{q:.1f} ms avant que le GPU commence l'image (≈ {frames_q:.1f} image)",
-                       "" if status == OK else "Des images attendent avant d'être rendues : vérifie qu'Anti-Lag 2 est "
-                                               "actif, baisse les réglages GPU ou limite les FPS ~5 % sous ta moyenne."))
+                       "" if status == OK else "Des images attendent avant d'être rendues. " + game.gpu_tip))
     if s.gpu_time_ms is not None:
         v.append(Check("Temps de rendu carte graphique", INFO, f"{s.gpu_time_ms:.1f} ms par image"
                        + (f" (dont {s.gpu_wait_ms:.1f} ms d'attente)" if s.gpu_wait_ms else "")))
@@ -506,10 +601,16 @@ def capture_in_game(seconds: int = 20) -> FrameStats:
     exe = find_presentmon()
     if exe is None:
         raise RuntimeError("PresentMon n'est pas installé.")
-    if not lock.game_state().running:
-        raise RuntimeError("Warzone n'est pas lancé.")
+    state = lock.game_state()
+    if state.game is None:
+        raise RuntimeError("Ni Vodka RDNA ni Warzone n'est lancé.")
+    # Le nom exact du processus en cours (vodka.exe ou vodka-znver5.exe, par exemple).
+    table = lock.process_table()
+    names = sorted({table[p] for p in state.pids if by_process(table.get(p, "")) is state.game})
+    if not names:
+        raise RuntimeError("Le jeu vient de se fermer.")
     out = Path(tempfile.gettempdir()) / f"wzboost_pm_{int(time.time())}.csv"
-    cmd = [str(exe), "--process_name", next(iter(lock.TARGET_PROCESSES)), "--output_file", str(out),
+    cmd = [str(exe), "--process_name", names[0], "--output_file", str(out),
            "--timed", str(seconds), "--terminate_after_timed", "--stop_existing_session",
            "--session_name", "WZBoostCapture"]
     r = subprocess.run(cmd, capture_output=True, text=True, timeout=seconds + 30,
@@ -518,7 +619,7 @@ def capture_in_game(seconds: int = 20) -> FrameStats:
     if not csvs:
         raise RuntimeError("PresentMon n'a rien enregistré : " + (r.stderr or r.stdout).strip()[-300:])
     try:
-        return parse_presentmon_csv(csvs[0])
+        return parse_presentmon_csv(csvs[0], state.game)
     finally:
         for p in csvs:
             try:

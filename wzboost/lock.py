@@ -1,6 +1,6 @@
-"""Verrou Warzone et détection du jeu.
+"""Verrou sur les jeux pris en charge, détection du jeu et processus à ne jamais toucher.
 
-Les noms de processus autorisés sont figés ici, dans le code. Aucune option de
+Les noms de processus autorisés sont figés dans games.py, dans le code. Aucune option de
 l'interface, aucun fichier de configuration ni argument de ligne de commande ne
 les modifie : une fois compilé, l'exécutable ne s'active que pour ces processus.
 
@@ -11,13 +11,17 @@ de la fenêtre au premier plan. Le jeu n'est ni lu, ni modifié, ni injecté.
 from __future__ import annotations
 
 import ctypes
+import os
+import sys
 from ctypes import wintypes
 from dataclasses import dataclass
 
-# Processus de Call of Duty HQ (Warzone). Vérifié : cod.exe.
-TARGET_PROCESSES: frozenset[str] = frozenset({"cod.exe"})
+from .games import GAMES, Game, by_process
 
-# Logiciels de clip / capture que WZBoost ne ferme, ne suspend et ne bride JAMAIS, quelles que soient
+TARGET_PROCESSES: frozenset[str] = frozenset().union(*(g.processes for g in GAMES))
+LAUNCHERS: frozenset[str] = frozenset().union(*(g.launchers for g in GAMES))
+
+# Logiciels de clip / capture que l'application ne ferme, ne suspend et ne bride JAMAIS, quelles que soient
 # les listes de l'utilisateur (Game Booster, Priorité, fermeture GPU auto) : sinon les clips sautent.
 CAPTURE_APPS: frozenset[str] = frozenset({
     # SteelSeries GG : Moments (clips), capture, surcouche, encodeur, Sonar, Engine
@@ -68,9 +72,9 @@ _user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(winty
 _user32.GetWindowThreadProcessId.restype = wintypes.DWORD
 
 
-def process_table() -> dict[int, str]:
-    """Retourne {pid: nom_en_minuscules} pour tous les processus, sans ouvrir de handle."""
-    table: dict[int, str] = {}
+def process_snapshot() -> dict[int, tuple[str, int]]:
+    """Retourne {pid: (nom_en_minuscules, pid_parent)} pour tous les processus, sans ouvrir de handle."""
+    table: dict[int, tuple[str, int]] = {}
     snap = _kernel32.CreateToolhelp32Snapshot(_TH32CS_SNAPPROCESS, 0)
     if not snap or snap == _INVALID_HANDLE:
         return table
@@ -79,11 +83,48 @@ def process_table() -> dict[int, str]:
         entry.dwSize = ctypes.sizeof(_PROCESSENTRY32W)
         ok = _kernel32.Process32FirstW(snap, ctypes.byref(entry))
         while ok:
-            table[int(entry.th32ProcessID)] = entry.szExeFile.lower()
+            table[int(entry.th32ProcessID)] = (entry.szExeFile.lower(), int(entry.th32ParentProcessID))
             ok = _kernel32.Process32NextW(snap, ctypes.byref(entry))
     finally:
         _kernel32.CloseHandle(snap)
     return table
+
+
+def process_table() -> dict[int, str]:
+    """Retourne {pid: nom_en_minuscules} pour tous les processus, sans ouvrir de handle."""
+    return {pid: name for pid, (name, _) in process_snapshot().items()}
+
+
+def protected_pids(snapshot: dict[int, tuple[str, int]] | None = None) -> frozenset[int]:
+    """Processus que l'application ne ferme, ne suspend et ne bride JAMAIS, quelles que soient les listes :
+
+    - les jeux, leurs lanceurs et tout ce que ceux-ci ont démarré (ex. la fenêtre WebView2 du lanceur
+      Vodka, qui s'appelle msedgewebview2.exe comme celle de n'importe quelle autre appli) ;
+    - ce qui a démarré le jeu (terminal qui exécute play.ps1, Playnite…) : un processus bridé transmet
+      sa priorité basse à ceux qu'il lance ;
+    - les logiciels de clip, et l'application elle-même (l'exe compilé tourne en deux processus).
+    """
+    snap = process_snapshot() if snapshot is None else snapshot
+    roots = {pid for pid, (name, _) in snap.items() if name in TARGET_PROCESSES or name in LAUNCHERS}
+    keep = set(roots)
+    children: dict[int, list[int]] = {}
+    for pid, (_, parent) in snap.items():
+        children.setdefault(parent, []).append(pid)
+    stack = list(roots)
+    while stack:  # descendants
+        for child in children.get(stack.pop(), []):
+            if child not in keep:
+                keep.add(child)
+                stack.append(child)
+    for pid in roots:  # ancêtres
+        parent = snap[pid][1]
+        while parent in snap and parent not in keep:
+            keep.add(parent)
+            parent = snap[parent][1]
+    own = os.path.basename(sys.executable).lower()
+    keep.update(pid for pid, (name, _) in snap.items() if name == own or name in CAPTURE_APPS)
+    keep.update((0, 4, os.getpid()))
+    return frozenset(keep)
 
 
 def foreground_pid() -> int:
@@ -100,12 +141,20 @@ class GameState:
     running: bool
     foreground: bool
     pids: frozenset[int]
+    game: Game | None = None  # jeu détecté (celui au premier plan si plusieurs tournent)
+
+    @property
+    def label(self) -> str:
+        return self.game.label if self.game else "Jeu"
 
 
 def game_state(table: dict[int, str] | None = None) -> GameState:
     table = process_table() if table is None else table
     pids = frozenset(pid for pid, name in table.items() if name in TARGET_PROCESSES)
-    return GameState(running=bool(pids), foreground=foreground_pid() in pids, pids=pids)
+    fg = foreground_pid()
+    current = fg if fg in pids else min(pids, default=0)
+    return GameState(running=bool(pids), foreground=fg in pids, pids=pids,
+                     game=by_process(table[current]) if current else None)
 
 
 def is_target_pid(pid: int, table: dict[int, str]) -> bool:

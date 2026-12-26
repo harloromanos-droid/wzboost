@@ -84,10 +84,10 @@ def analyze() -> PcReport:
     ram_gb = vm.total / 1024 ** 3
     specs.append(("Mémoire", f"{ram_gb:.0f} Go ({vm.percent:.0f} % utilisée)"))
     if ram_gb < 12:
-        issues.append(Issue(25, f"Seulement {ram_gb:.0f} Go de RAM : Warzone en demande 16 Go pour être fluide.",
+        issues.append(Issue(25, f"Seulement {ram_gb:.0f} Go de RAM : les jeux récents en demandent 16 Go pour être fluides.",
                             "Ajouter de la RAM (16 Go minimum, 32 Go idéal)."))
     elif ram_gb < 15:
-        issues.append(Issue(12, f"{ram_gb:.0f} Go de RAM : juste pour Warzone.",
+        issues.append(Issue(12, f"{ram_gb:.0f} Go de RAM : juste pour un jeu récent.",
                             "Fermer les applis lourdes avant de jouer, ou passer à 16/32 Go."))
     if vm.percent > 70:
         issues.append(Issue(10, f"La RAM est déjà occupée à {vm.percent:.0f} % hors jeu.",
@@ -99,7 +99,7 @@ def analyze() -> PcReport:
     specs.append(("Processeur", f"{physical} cœurs / {logical} threads"
                   + (f", {freq.max / 1000:.1f} GHz max" if freq and freq.max else "")))
     if logical < 8:
-        issues.append(Issue(10, f"{logical} threads processeur : Warzone en exploite 8 ou plus.",
+        issues.append(Issue(10, f"{logical} threads processeur : les jeux récents en exploitent 8 ou plus.",
                             "Fermer tout le reste pendant la partie."))
 
     virtual = ("virtual", "basic display", "basic render", "parsec", "remote", "meta ", "idd")
@@ -117,7 +117,7 @@ def analyze() -> PcReport:
     specs.append(("Disque système", f"{du.free / 1024 ** 3:.0f} Go libres sur {du.total / 1024 ** 3:.0f} Go"))
     if free_pct < 15:
         issues.append(Issue(10, f"Disque système presque plein ({free_pct:.0f} % libre).",
-                            "Libérer de l'espace : Windows et Warzone ont besoin de marge pour le cache."))
+                            "Libérer de l'espace : Windows, le jeu et ses caches de shaders ont besoin de marge."))
 
     scheme = winopt.active_power_scheme()
     if winopt.on_battery():

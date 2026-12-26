@@ -1,4 +1,4 @@
-# Architecture de WZBoost
+# Architecture de Vodka RDNA Boost
 
 Python 3 + PySide6 (Qt), appels Windows natifs via `ctypes`, compilé en un seul `.exe` avec
 PyInstaller. Chaque module commence par une docstring qui explique son rôle et ses limites.
@@ -8,7 +8,7 @@ PyInstaller. Chaque module commence par une docstring qui explique son rôle et 
 
 ## Interface
 - `wzboost/ui.py` : fenêtre principale, onglets, boucle `_tick()` d'une seconde qui détecte
-  Warzone et active / désactive filtre, égaliseur, priorité et daemons. Les tâches lentes
+  le jeu et active / désactive filtre, égaliseur, priorité et daemons. Les tâches lentes
   passent par `Task` (QThreadPool) pour ne jamais figer l'interface.
 - `wzboost/ultra_ui.py` : onglet Ultra-Low Latency (lignes de réglages, profils, daemons,
   PCIe, démarrage, checklist).
@@ -17,7 +17,10 @@ PyInstaller. Chaque module commence par une docstring qui explique son rôle et 
   redimensionnement par le système), panneau de navigation bleu à gauche.
 
 ## Détection et verrou
-- `wzboost/lock.py` : liste figée `TARGET_PROCESSES = {"cod.exe"}`, liste des processus par
+- `wzboost/games.py` : jeux pris en charge (processus, lanceurs, objectifs de FPS, conseils). Pour
+  ajouter un jeu : un `Game` de plus dans `GAMES`.
+- `wzboost/lock.py` : jeu lancé (`game_state()`), processus à ne jamais toucher
+  (`protected_pids()`), liste des processus par
   instantané système (`CreateToolhelp32Snapshot`) et fenêtre au premier plan, **sans ouvrir de
   handle sur le jeu**.
 
@@ -28,7 +31,7 @@ PyInstaller. Chaque module commence par une docstring qui explique son rôle et 
 - `wzboost/audio.py` : écrit un fichier inclus par Equalizer APO (`wzboost.txt`).
 
 ## Mesure et diagnostic
-- `wzboost/latency.py` : analyse du PC et du fichier de réglages Warzone (lecture seule),
+- `wzboost/latency.py` : analyse du PC et des réglages de Vodka RDNA ou de Warzone (lecture seule),
   fréquence souris (Raw Input), téléchargement et pilotage de PresentMon, analyse du CSV.
 - `wzboost/diagnostics.py` : note du PC, surveillance continue pour l'analyse des freezes.
 - `wzboost/gpuprocs.py` : utilisation GPU par processus (compteurs PDH `GPU Engine`).

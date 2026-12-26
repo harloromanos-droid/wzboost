@@ -4,7 +4,6 @@ sont protégés et ne sont jamais fermés."""
 from __future__ import annotations
 
 import ctypes
-import os
 import re
 import time
 from collections import defaultdict
@@ -39,7 +38,7 @@ for _f in ("PdhOpenQueryW", "PdhAddEnglishCounterW", "PdhCollectQueryData", "Pdh
 
 _INSTANCE = re.compile(r"pid_(\d+)_.*engtype_(.+)$", re.I)
 
-# Jamais fermés : système, pilote graphique, son, bureau, le jeu et WZBoost.
+# Jamais fermés : système, pilote graphique, son, bureau, le jeu et l'application.
 PROTECTED = frozenset({
     "system", "registry", "idle", "smss.exe", "csrss.exe", "wininit.exe", "winlogon.exe", "services.exe",
     "lsass.exe", "svchost.exe", "dwm.exe", "explorer.exe", "fontdrvhost.exe", "audiodg.exe", "sihost.exe",
@@ -85,25 +84,25 @@ def sample_gpu(seconds: float = 1.0) -> list[GpuProc]:
                 per_engine[int(m.group(1))][m.group(2)] += items[i].FmtValue.doubleValue
     finally:
         _pdh.PdhCloseQuery(query)
-    table = lock.process_table()
-    me = os.getpid()
+    snap = lock.process_snapshot()
+    table = {pid: name for pid, (name, _) in snap.items()}
+    protected = lock.protected_pids(snap)
     out = []
     for pid, engines in per_engine.items():
         usage = max(engines.values()) if engines else 0.0
         if usage < 0.1 or pid not in table:
             continue
         name = table[pid]
-        prot = name in PROTECTED or name in lock.TARGET_PROCESSES or lock.is_capture_app(name) or pid in (me, 0, 4)
+        prot = name in PROTECTED or pid in protected
         out.append(GpuProc(pid, name, min(usage, 100.0), prot))
     out.sort(key=lambda p: p.gpu, reverse=True)
     return out
 
 
 def close_process(pid: int) -> str:
-    table = lock.process_table()
-    name = table.get(pid, "")
-    if (not name or name in PROTECTED or name in lock.TARGET_PROCESSES or lock.is_capture_app(name)
-            or pid == os.getpid()):
+    snap = lock.process_snapshot()
+    name = snap.get(pid, ("", 0))[0]
+    if not name or name in PROTECTED or pid in lock.protected_pids(snap):
         return f"{name or pid} : protégé, non fermé."
     try:
         p = psutil.Process(pid)

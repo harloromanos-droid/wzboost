@@ -1,5 +1,5 @@
 """Thème « Luna » inspiré de Windows XP : feuille de style Qt, icônes vectorielles dessinées
-pour WZBoost, barre de titre personnalisée et cadre de fenêtre redimensionnable.
+pour Vodka RDNA Boost, barre de titre personnalisée et cadre de fenêtre redimensionnable.
 
 Purement visuel : aucune fonction de l'application ne dépend de ce module. Les icônes sont
 des SVG originaux (pas de logos ni d'images de Microsoft).

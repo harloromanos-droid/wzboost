@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import catalog as C
-from . import daemons, pcie, startup, syscore
+from . import APP_NAME, daemons, pcie, startup, syscore
 from .store import settings
 
 # Badges (fond, texte) et couleurs d'état du thème Luna, lisibles sur fond blanc.
@@ -27,6 +27,12 @@ CHECKLIST = {
              "Global C-States désactivés (plus de chauffe au repos)", "Spread Spectrum désactivé",
              "fTPM et Secure Boot : NE PAS désactiver — Call of Duty (Ricochet) les exige",
              "Slot PCIe de la carte graphique à sa génération maximale", "HPET du BIOS désactivé (si l'option existe)"],
+    "Vodka RDNA": ["Upscaler sur FSR (menu F10) : les options DLSS ne servent à rien sur une carte AMD",
+                   "Pour la réactivité : génération d'images désactivée, puis Anti-Lag 2 activé (menu F10)",
+                   "Pour la fluidité : génération d'images 2x, Anti-Lag 2 laissé désactivé",
+                   "V-Sync désactivée et « Allow tearing » activé dans le lanceur",
+                   "Laisser finir la compilation des shaders au premier lancement (10 à 25 min)",
+                   "Si les FPS sont bas : FSR « balanced » / « performance », puis préréglage graphique plus bas"],
     "Warzone": ["V-Sync désactivée", "AMD Anti-Lag 2 activé (NVIDIA : Reflex Activé + Boost)",
                 "Génération d'images (FSR / DLSS FG) désactivée",
                 "Limite de FPS ~5 % sous la moyenne si le GPU est à 99 % (vérifier avec « Mesurer en jeu »)",
@@ -88,7 +94,7 @@ class TweakRow(QFrame):
         text, color = STATE_TEXT.get(st, STATE_TEXT["?"])
         backed = C.is_backed_up(self.t)
         if backed:
-            text += " (modifié par WZBoost)"
+            text += " (modifié par l'application)"
         self.state.setText(text)
         self.state.setStyleSheet(f"color:{color};")
         same_opt = not self.combo or C.applied_option(self.t) == self.option()
@@ -138,7 +144,7 @@ class UltraPanel(QWidget):
         box = QGroupBox("Ultra-Low Input Lag && Kernel Latency")
         lay = QVBoxLayout(box)
         info = QHBoxLayout()
-        self.admin_label = QLabel("Administrateur : " + ("oui" if syscore.is_admin() else "NON — relance WZBoost"))
+        self.admin_label = QLabel("Administrateur : " + ("oui" if syscore.is_admin() else "NON — relance l'application"))
         info.addWidget(self.admin_label)
         self.reboot_label = _badge("↻ Redémarrage requis pour certains réglages", REBOOT_BADGE)
         self.reboot_label.setVisible(False)
@@ -200,7 +206,7 @@ class UltraPanel(QWidget):
             r.set_state(states.get(r.t.id, "?"))
         self.sub.setCurrentIndex(0)
         n = sum(1 for k in C.state_store.keys() if k.startswith("t:"))
-        self.status.setText(f"{len(cat) + len(dev_tweaks)} réglages lus. {n} modifiés par WZBoost (sauvegardés dans "
+        self.status.setText(f"{len(cat) + len(dev_tweaks)} réglages lus. {n} modifiés par l'application (sauvegardés dans "
                             "backup_state.json). Journal : %LOCALAPPDATA%\\WZBoost\\wzboost.log")
 
     def _page(self, items: list[C.UTweak], title: str, intro: str = "") -> QWidget:
@@ -215,7 +221,7 @@ class UltraPanel(QWidget):
             lay.addWidget(n)
         if title == C.CAT_H:
             n = QLabel("Ces réglages ne sont dans aucun profil : à n'utiliser que si le test réseau montre un problème. "
-                       "Nagle ne concerne que le TCP, alors que Warzone utilise l'UDP.")
+                       "Nagle ne concerne que le TCP, alors que les jeux en ligne utilisent l'UDP.")
             n.setWordWrap(True)
             n.setObjectName("note")
             lay.addWidget(n)
@@ -293,7 +299,7 @@ class UltraPanel(QWidget):
                          "\n".join("  • " + t.label for t in irrev))
         if any(t.reboot for t in tweaks):
             lines.append("\nCertains réglages ne prennent effet qu'après redémarrage.")
-        return QMessageBox.question(self, "WZBoost", "\n".join(lines)) == QMessageBox.Yes
+        return QMessageBox.question(self, APP_NAME, "\n".join(lines)) == QMessageBox.Yes
 
     def run_job(self, fn, title: str, rows: list[TweakRow] | None = None, reboot: bool = False, after=None) -> None:
         if self.busy:
@@ -350,7 +356,7 @@ class UltraPanel(QWidget):
         self.run_job(job, f"Profil {name} ({len(sel)} réglages)", reboot=reboot)
 
     def _restore_all(self) -> None:
-        if QMessageBox.question(self, "WZBoost", "Restaurer TOUS les réglages du module Ultra-Low Latency à leur "
+        if QMessageBox.question(self, APP_NAME, "Restaurer TOUS les réglages du module Ultra-Low Latency à leur "
                                 "état d'origine (registre, services, tâches, alimentation, bcdedit, réseau) ?") \
                 != QMessageBox.Yes:
             return
@@ -404,8 +410,9 @@ class UltraPanel(QWidget):
         scroll.setWidgetResizable(True)
         inner = QWidget()
         lay = QVBoxLayout(inner)
-        n = QLabel("Ces services ne tournent que si « Mode Jeu Actif » est ON et que Warzone est lancé. Ils s'arrêtent "
-                   "et remettent tout comme avant à la fermeture du jeu ou de WZBoost. Gains non démontrés par des "
+        n = QLabel("Ces services ne tournent que si « Mode Jeu Actif » est ON et que le jeu (Vodka RDNA ou Warzone) "
+                   "est lancé. Ils s'arrêtent "
+                   "et remettent tout comme avant à la fermeture du jeu ou de l'application. Gains non démontrés par des "
                    "mesures indépendantes pour le timer et la Standby List : vérifie avec « Mesurer en jeu ».")
         n.setWordWrap(True)
         n.setObjectName("note")
@@ -455,7 +462,7 @@ class UltraPanel(QWidget):
 
         g3 = QGroupBox("Game Booster")
         l3 = QGridLayout(g3)
-        self.booster_cb = QCheckBox("Au lancement de Warzone, appliquer la liste noire")
+        self.booster_cb = QCheckBox("Au lancement du jeu, appliquer la liste noire")
         self.booster_cb.setChecked(self.use_booster)
         self.close_radio = QRadioButton("Fermer")
         self.suspend_radio = QRadioButton("Suspendre")
@@ -492,10 +499,10 @@ class UltraPanel(QWidget):
             btns.addWidget(b)
         btns.addStretch(1)
         l3.addLayout(btns, 6, 0, 1, 2)
-        l3.addWidget(QLabel("Priorité haute de Warzone : réglage « Warzone en priorité haute (IFEO) » (onglet C), "
-                            "appliqué par Windows sans que WZBoost ouvre le jeu."), 7, 0, 1, 2)
-        l3.addWidget(QLabel("Logiciels de clip toujours protégés (jamais fermés, suspendus ni bridés), quelles que "
-                            "soient les listes : SteelSeries GG / Moments, OBS, Medal, ShadowPlay, AMD ReLive."),
+        l3.addWidget(QLabel("Priorité haute du jeu : réglages « Vodka RDNA / Warzone en priorité haute (IFEO) » "
+                            "(onglet C), appliqués par Windows sans que l'application ouvre le jeu."), 7, 0, 1, 2)
+        l3.addWidget(QLabel("Toujours protégés (jamais fermés, suspendus ni bridés), quelles que soient les listes : Vodka "
+                            "RDNA et son lanceur, Warzone, SteelSeries GG / Moments, OBS, Medal, ShadowPlay, AMD ReLive."),
                      8, 0, 1, 2)
         lay.addWidget(g3)
         lay.addStretch(1)
@@ -513,7 +520,7 @@ class UltraPanel(QWidget):
         self.game_btn.setText(f"Mode Jeu Actif : {'ON' if on else 'OFF'}")
         if not on:
             self.stop_daemons()
-        self.status.setText("Mode Jeu Actif activé : les daemons démarreront au lancement de Warzone." if on
+        self.status.setText("Mode Jeu Actif activé : les daemons démarreront au lancement du jeu." if on
                             else "Mode Jeu Actif désactivé : daemons arrêtés, état d'origine remis.")
 
     def stop_daemons(self) -> None:
@@ -526,7 +533,7 @@ class UltraPanel(QWidget):
         """Appelé chaque seconde par la fenêtre principale."""
         coarse, fine, cur = daemons.query_timer()
         self.timer_live.setText(f"Résolution actuelle : {cur:.3f} ms (min possible {fine:.3f} ms, défaut {coarse:.3f} ms)"
-                                + (" — forcée par WZBoost" if self.timer.active else ""))
+                                + (" — forcée par l'application" if self.timer.active else ""))
         m = daemons.memory_lists()
         if m:
             self.mem_live.setText(f"Standby {m[0]:.0f} Mo · libre {m[1]:.0f} Mo · purges : {self.cleaner.purges}")

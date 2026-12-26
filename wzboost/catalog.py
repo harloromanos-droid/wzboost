@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from typing import Callable
 
 from . import actions as A
+from .games import VODKA
 from .store import JsonStore
 from .syscore import log, ps
 
@@ -362,9 +363,14 @@ def build_catalog() -> list[UTweak]:
                             R("HKLM", rf"{MMCSS}\Tasks\Games", "Clock Rate", 10000),
                             R("HKLM", rf"{MMCSS}\Tasks\Games", "Affinity", 0)],
                options={"SystemResponsiveness = 10": "10", "SystemResponsiveness = 0": "0"}, default="10"))
+    add(UTweak("ifeo_vodka", CAT_C, "Vodka RDNA en priorité haute (IFEO)",
+               "Windows lance vodka.exe et vodka-znver5.exe directement en priorité Haute (CpuPriorityClass = 3), "
+               "au prochain démarrage de Vodka. L'application n'ouvre jamais le processus du jeu.", ADV,
+               fixed(*[R("HKLM", rf"{IFEO}\{exe}\PerfOptions", "CpuPriorityClass", 3)
+                       for exe in sorted(VODKA.processes)])))
     add(UTweak("ifeo_game", CAT_C, "Warzone en priorité haute (IFEO)",
-               "Windows lance cod.exe directement en priorité Haute (CpuPriorityClass = 3). WZBoost n'ouvre jamais "
-               "le processus du jeu.", ADV,
+               "Windows lance cod.exe directement en priorité Haute (CpuPriorityClass = 3). L'application n'ouvre "
+               "jamais le processus du jeu.", ADV,
                fixed(R("HKLM", rf"{IFEO}\cod.exe\PerfOptions", "CpuPriorityClass", 3))))
     add(UTweak("ifeo_csrss", CAT_C, "csrss.exe en priorité haute (IFEO)",
                "CpuPriorityClass = 3 (Haute). Note : 4 = Temps réel, et IoPriority « High » est ignoré par IFEO.",
@@ -491,13 +497,13 @@ def build_catalog() -> list[UTweak]:
     add(UTweak("pwr_hipm", CAT_G, "AHCI/NVMe : HIPM/DIPM désactivé", "Le lien disque ne passe plus en économie d'énergie.",
                ADV, fixed(A.Power(SUB_DISK, "0b2d69d7-a2a1-449c-9680-f91c70521c60", 0, "HIPM/DIPM"))))
 
-    # H · Réseau (jamais dans les profils : réseau déjà sain, Warzone utilise l'UDP)
+    # H · Réseau (jamais dans les profils : réseau déjà sain, les jeux en ligne utilisent l'UDP)
     nic = active_nic()
     if nic:
         name, guid = nic
         iface = rf"SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\{guid.lower()}"
         add(UTweak("net_nagle", CAT_H, f"Nagle désactivé sur « {name} »",
-                   "TcpAckFrequency = 1, TCPNoDelay = 1, TcpDelAckTicks = 0. Ne concerne que le TCP : Warzone joue en UDP.",
+                   "TcpAckFrequency = 1, TCPNoDelay = 1, TcpDelAckTicks = 0. Ne concerne que le TCP : les jeux en ligne jouent en UDP.",
                    ADV, fixed(R("HKLM", iface, "TcpAckFrequency", 1), R("HKLM", iface, "TCPNoDelay", 1),
                               R("HKLM", iface, "TcpDelAckTicks", 0)), reboot=True, in_profiles=False))
         add(UTweak("net_nic_power", CAT_H, f"Carte « {name} » : économies d'énergie et modération",
